@@ -10,6 +10,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
 from analysis.loader import load_range_csvs
+from analysis.comparator import compare_observed_value
 from analysis.runner import (
     DEVICE_ANALYSIS,
     PHASE_ANALYSIS,
@@ -67,6 +68,139 @@ class RangeAnalysisTests(unittest.TestCase):
             "Treatment profile": profile,
         }
 
+    def test_comparator_scores_sd_distance_not_selected_range(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            ranges_dir = root / "Rangesoutput"
+            ranges_dir.mkdir()
+            row = {
+                "Treatment profile": "Profile A",
+                "Phase": "Phase 1",
+                "Record Type": "Phase Summary",
+                "Vibration": "All Vibrations",
+                "Measurement": "Amplitude (mm)",
+                "mean": 1.0,
+                "std": 1.0,
+                "variance": 1.0,
+                "range_p05_lower": 0.9,
+                "range_p95_upper": 1.1,
+                "range_2sd_lower": -1.0,
+                "range_2sd_upper": 3.0,
+                "range_3sd_lower": -2.0,
+                "range_3sd_upper": 4.0,
+                "range_iqr_lower": 0.8,
+                "range_iqr_upper": 1.2,
+            }
+            files = {
+                "phase_population": ("phase_population_ranges.csv", [row]),
+                "device_level": (
+                    "device_level_ranges.csv",
+                    [{**row, "Device number": "known-good-device"}],
+                ),
+                "device_variability": ("device_variability_ranges.csv", [row]),
+            }
+            for filename, rows in files.values():
+                with (ranges_dir / filename).open(
+                    "w", newline="", encoding="utf-8"
+                ) as handle:
+                    writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
+                    writer.writeheader()
+                    writer.writerows(rows)
+
+            config_path = root / "comparator_config.json"
+            config_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "comparison_settings": {
+                            "decision_method": "normalized_deviation",
+                            "warning_sd": 1.0,
+                            "review_sd": 2.0,
+                            "failure_sd": 3.0,
+                        },
+                        "treatment_profiles": {
+                            "Profile A": {
+                                "baseline_ranges": {
+                                    analysis: f"Rangesoutput/{filename}"
+                                    for analysis, (filename, _rows)
+                                    in files.items()
+                                },
+                                "enabled_analyses": {
+                                    analysis: True for analysis in files
+                                },
+                                "range_selection_method": "p5_p95",
+                            }
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            one_sd = compare_observed_value(
+                config_path,
+                "Profile A",
+                "phase_population",
+                "Amplitude (mm)",
+                2.0,
+                phase="Phase 1",
+            )
+            beyond_failure = compare_observed_value(
+                config_path,
+                "Profile A",
+                "phase_population",
+                "Amplitude (mm)",
+                4.1,
+                phase="Phase 1",
+            )
+
+        self.assertEqual(one_sd["severity"], "WARNING")
+        self.assertEqual(one_sd["deviation_sd"], 1.0)
+        self.assertEqual(beyond_failure["severity"], "FAIL CANDIDATE")
+        self.assertAlmostEqual(beyond_failure["deviation_sd"], 3.1)
+
+    def test_range_summary_can_be_exported_as_deviation_docx(self):
+        from docx import Document
+        from windows.NSIReportformat import save_reports
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            report_path = Path(temp_dir) / "comparison_report.docx"
+            client_path = Path(temp_dir) / "comparison_report_CLIENT.docx"
+            sections = [
+                (
+                    "Phase-level summary",
+                    [("Amplitude (mm)", "1.000", "2.000 - WARNING")],
+                    [],
+                    None,
+                    None,
+                    None,
+                )
+            ]
+            save_reports(
+                report_path,
+                client_path,
+                "known-good baseline",
+                "comparison",
+                None,
+                "WARNING",
+                ["Phase-level: WARNING; 1 warning."],
+                "Deviation assessment; not a final pass/fail decision.",
+                sections,
+                {},
+                range_comparison=True,
+                range_summary=True,
+            )
+            document = Document(report_path)
+            client_document = Document(client_path)
+
+        paragraphs = "\n".join(
+            paragraph.text for paragraph in document.paragraphs
+        )
+        self.assertIn("standard deviations", paragraphs)
+        self.assertIn("not a final pass/fail determination", paragraphs)
+        self.assertEqual(
+            client_document.paragraphs[0].text,
+            "NSI Client Report",
+        )
+
     def test_loader_preserves_summary_and_cycle_detail_rows(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "device.csv"
@@ -87,6 +221,34 @@ class RangeAnalysisTests(unittest.TestCase):
         self.assertEqual(master.iloc[1]["Record Type"], "Cycle Detail")
         self.assertEqual(report.iloc[0]["Cycle-detail rows loaded"], 1)
         self.assertEqual(report.iloc[0]["Summary rows loaded"], 1)
+
+    def test_loader_filters_to_the_selected_treatment_profile(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "mixed-profiles.csv"
+            self._write_csv(
+                path,
+                [
+                    self._summary(
+                        "D1", 1, 2, "C2-(Left, Middle, Right)"
+                    ),
+                    self._summary("D2", 1, 4, "LUQ-RUQ"),
+                ],
+            )
+            master, report = load_range_csvs(
+                [path],
+                treatment_profile="C2 (Left, Middle, Right)",
+            )
+
+        self.assertEqual(
+            set(master["Treatment profile"]),
+            {"C2-(Left, Middle, Right)"},
+        )
+        self.assertEqual(report.iloc[0]["Summary rows loaded"], 1)
+        self.assertEqual(report.iloc[0]["Rows skipped"], 1)
+        self.assertEqual(
+            report.iloc[0]["Other treatment profiles skipped"],
+            "LUQ-RUQ",
+        )
 
     def test_loader_rejects_files_with_incompatible_headers(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -388,6 +550,7 @@ class RangeAnalysisTests(unittest.TestCase):
         no_mode = summarize_values(pd.Series([1.0, 2.0, 3.0]))
 
         self.assertEqual(tied_mode["mode"], "1; 2")
+        self.assertAlmostEqual(tied_mode["variance"], 0.7)
         self.assertTrue(pd.isna(no_mode["mode"]))
 
     def test_all_analyses_share_one_master_with_cycle_details(self):
@@ -486,16 +649,21 @@ class RangeAnalysisTests(unittest.TestCase):
             output_folders,
             {"Input_files", "Rangesoutput", "Statisticsoutput", "visualization"},
         )
+        self.assertEqual(
+            comparator_config["comparison_settings"],
+            {
+                "decision_method": "normalized_deviation",
+                "warning_sd": 1.0,
+                "review_sd": 2.0,
+                "failure_sd": 3.0,
+            },
+        )
         profile_config = comparator_config["treatment_profiles"]["Profile A"]
         self.assertEqual(
             profile_config["baseline_ranges"]["phase_population"],
             "Rangesoutput/phase_population_ranges.csv",
         )
         self.assertEqual(profile_config["range_selection_method"], "p5_p95")
-        self.assertEqual(profile_config["warning_thresholds"], None)
-        self.assertEqual(profile_config["failure_thresholds"], None)
-        self.assertEqual(profile_config["scoring_rules"], None)
-        self.assertEqual(profile_config["analysis_weighting"], None)
         self.assertIn(
             "Cycle Start (s)",
             profile_config["enabled_measurements"]["phase_population"],

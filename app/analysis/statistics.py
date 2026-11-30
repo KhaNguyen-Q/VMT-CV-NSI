@@ -16,6 +16,7 @@ def _statistics(values, population=False):
             "n": 0,
             "mean": math.nan,
             "std": math.nan,
+            "variance": math.nan,
             "median": math.nan,
             "mode": math.nan,
             "min": math.nan,
@@ -47,6 +48,11 @@ def _statistics(values, population=False):
         "n": len(values),
         "mean": mean,
         "std": std,
+        "variance": (
+            float(np.var(values, ddof=0 if population else 1))
+            if len(values) > (0 if population else 1)
+            else math.nan
+        ),
         "median": float(np.median(values)),
         "mode": mode,
         "min": float(np.min(values)),

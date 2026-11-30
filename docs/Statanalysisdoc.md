@@ -12,9 +12,9 @@ the analysis workflow loads those rows, calculates descriptive summaries,
 creates plots and reference-boundary tables, and generates a comparator
 configuration.
 
-The generated ranges and comparator configuration are reference material.
-This package does not compare a new measurement against a baseline, assign
-warning/failure status, calculate a score, or decide pass/fail.
+The generated ranges and comparator configuration describe the known-good
+reference population. Comparison reports score deviations from each reference
+mean in standard-deviation units; they do not make final pass/fail decisions.
 
 ## Package files
 
@@ -51,7 +51,7 @@ loader.load_range_csvs()
 runner.run_all_analyses()
   - validate and normalize analysis data
   - summarize phase and device groups
-  - derive device variability from device means
+  - derive distributions of device means and per-device variability metrics
   - save statistics, ranges, and plots
   - generate comparator_config.json
         |
@@ -62,7 +62,10 @@ Analysis output folder
 The UI handles user input and displays errors/status. The package modules
 perform the data processing and file generation. `run_analysis()` is also
 available for callers that want to run one named analysis; the UI's normal
-workflow runs all three analyses together.
+workflow runs all three analyses together. The range-analysis UI passes its
+selected treatment profile to the loader; records for other profiles are
+excluded before output tables are calculated and are listed in the input-file
+report.
 
 ## Input data and loading
 
@@ -81,7 +84,7 @@ Cycle-detail summaries can also include `Cycle Start (s)` and `Cycle End (s)`.
 These are added to the measurements used for cycle-detail analysis by
 `CYCLE_DETAIL_NUMERIC_COLUMNS`.
 
-### `load_range_csvs(paths)`
+### `load_range_csvs(paths, treatment_profile=None)`
 
 For each supplied path, the loader:
 
@@ -92,10 +95,12 @@ For each supplied path, the loader:
    (case-insensitive). Other row types are counted as skipped.
 3. Strips surrounding whitespace from exported fields and normalizes the
    treatment-profile name with `canonical_treatment_profile()`.
-4. Skips rows without a vibration, phase, device number, or treatment profile.
-5. Keeps valid summary and detail rows together in the returned master
+4. When a treatment profile is supplied, skips rows belonging to other
+   profiles and records those profile names in the per-file ingestion report.
+5. Skips rows without a vibration, phase, device number, or treatment profile.
+6. Keeps valid summary and detail rows together in the returned master
    DataFrame. It adds `Source File`, containing the input file's basename.
-6. Returns a second DataFrame with one report row per input file, including
+7. Returns a second DataFrame with one report row per input file, including
    summary/detail counts, skipped-row counts, missing/invalid summary numeric
    value counts, and a load status.
 
@@ -172,15 +177,16 @@ deviation.
 
 ### Device-Variability Analysis
 
-This analysis describes the distribution of **device means**, not the
-distribution of every event pooled together. It takes the per-device
-statistics from Device-Level Analysis and, for each treatment profile,
-vibration grouping, record type, phase, and measurement, summarizes the
-devices' `mean` values. Each contributing device therefore contributes one
-value, regardless of how many events it had.
+This analysis describes the distribution of **device means** and of
+per-device variability statistics. For each treatment profile, vibration
+grouping, record type, phase, and measurement, every device contributes one
+mean and one value for each available within-device statistic (SD, variance,
+IQR, and CV%). Devices are weighted equally regardless of their event counts.
 
-These summaries use population standard deviation (`ddof=0`). The resulting
-statistics and reference ranges are written to the device-variability files.
+The distributions of these values use population standard deviation
+(`ddof=0`). The resulting statistics and reference ranges are written to the
+device-variability files; statistic-specific rows use measurement names ending
+in `- SD`, `- Variance`, `- IQR`, or `- CV%`.
 For plots, the runner selects phase-summary, `All Vibrations` device means,
 pivots them into one row per profile/device/phase, and saves boxplots and
 histograms grouped by profile and phase.
@@ -197,7 +203,7 @@ group and each requested measurement. Both use `_statistics()`:
   counts the remaining values.
 - It calculates mean, standard deviation, median, mode, minimum, maximum,
   5th/95th percentiles (`p05`, `p95`), first/third quartiles (`q25`, `q75`),
-  IQR (`q75 - q25`), and coefficient of variation (`cv_pct`).
+  IQR (`q75 - q25`), variance, and coefficient of variation (`cv_pct`).
 - Standard deviation is the sample standard deviation by default. The
   population option uses population standard deviation. A sample with fewer
   than two values has no sample standard deviation.
@@ -269,14 +275,25 @@ For each file it checks for `Treatment profile`, `Measurement`,
 `range_p05_lower`, and `range_p95_upper`. It collects the profiles and
 measurements present, then writes `comparator_config.json` in `output_dir`.
 
-The JSON has schema version 1 and one entry per treatment profile. Each entry
-contains relative paths to the three range files, enabled-analysis flags,
-available measurements per analysis, and a default
-`range_selection_method` of `p5_p95`. Warning thresholds, failure thresholds,
-scoring rules, and analysis weighting are initialized to `null` for later
-editing. The function raises an error for missing required columns, rows
-without a profile or measurement, or an absence of profiles. It generates
-configuration only; it does not perform any comparisons or scoring.
+The JSON has schema version 1, shared `comparison_settings`, and one entry per
+treatment profile. The settings select normalized-deviation scoring and set
+the configurable warning, review, and fail-candidate SD thresholds. Each
+profile contains relative paths to the three range files, enabled-analysis
+flags, available measurements per analysis, and a default
+`range_selection_method` of `p5_p95`. The range selection is retained for
+context; it does not determine severity. A comparison report exports the
+observed value, reference mean/SD/variance, configured SD bands, normalized
+deviation, and severity. Cycle-detail measurements are reported individually.
+
+Scores below `warning_sd` are `NORMAL`; scores from warning (inclusive) to
+`review_sd` (exclusive) are `WARNING`; scores from review (inclusive) through
+`failure_sd` (inclusive) are `REVIEW`; scores above `failure_sd` are
+`FAIL CANDIDATE`. Missing reference statistics or a zero reference SD with a
+non-matching observation is reported as `INCONCLUSIVE`. The CSV includes
+per-phase/vibration summaries, maximum,
+mean, and median deviation scores, threshold exceedance counts, and cycle
+context where available. These are deviation classifications, not final
+device pass/fail results.
 
 ## Runner entry points and output
 
@@ -339,9 +356,11 @@ runner.
   events.
 - `All Vibrations` is an additional aggregate, not a replacement for
   vibration-specific rows.
-- Device variability summarizes per-device means so that devices with
-  different event counts are not weighted by those event counts.
+- Device variability summarizes per-device means and within-device
+  variability measures so that devices with different event counts are not
+  weighted by those event counts.
 - Range tables add statistical boundaries; they do not set clinical or
   operational acceptance criteria.
-- Comparator configuration is prepared for later use. Comparison decisions,
-  scoring, warnings, failures, and reporting belong to a separate workflow.
+- Comparator configuration is generated from known-good reference data.
+  Normalized deviation classifications describe statistical distance and are
+  not validated final pass/fail criteria.

@@ -26,6 +26,21 @@ RANGE_COLUMNS = {
 }
 
 
+def _variability_value(values, statistic):
+    values = pd.to_numeric(values, errors="coerce").dropna()
+    if statistic == "std":
+        return float(values.std(ddof=1)) if len(values) > 1 else math.nan
+    if statistic == "variance":
+        return float(values.var(ddof=1)) if len(values) > 1 else math.nan
+    if statistic == "iqr":
+        return float(values.quantile(0.75) - values.quantile(0.25))
+    if statistic == "cv_pct":
+        std = float(values.std(ddof=1)) if len(values) > 1 else math.nan
+        mean = float(values.mean()) if len(values) else math.nan
+        return std / abs(mean) * 100 if math.isfinite(std) and mean != 0 else math.nan
+    raise ValueError(f'Unsupported variability statistic "{statistic}".')
+
+
 def detect_comparison_csv_format(path):
     """Return ``range_export`` for labeled exports, otherwise ``tracking``."""
     with open(path, newline="", encoding="utf-8-sig") as handle:
@@ -177,31 +192,65 @@ def get_range_row(config_path, treatment_profile, analysis, measurement, phase=N
             raise ValueError(f'Range CSV is missing column "{column}".')
     lower = pd.to_numeric(pd.Series([row[lower_column]]), errors="coerce").iloc[0]
     upper = pd.to_numeric(pd.Series([row[upper_column]]), errors="coerce").iloc[0]
-    if not math.isfinite(float(lower)) or not math.isfinite(float(upper)):
-        raise ValueError("Selected baseline bounds are missing or invalid.")
+    lower = float(lower) if math.isfinite(float(lower)) else None
+    upper = float(upper) if math.isfinite(float(upper)) else None
 
     return {
         "method": method,
-        "lower": float(lower),
-        "upper": float(upper),
+        "lower": lower,
+        "upper": upper,
         "range_csv": range_path,
         "row": row.to_dict(),
     }
+
+
+def _validated_comparison_settings(config):
+    settings = config.get("comparison_settings")
+    if not isinstance(settings, dict):
+        raise ValueError(
+            "Comparator configuration is missing comparison_settings. "
+            "Regenerate the baseline analysis with this application version."
+        )
+    if settings.get("decision_method") != "normalized_deviation":
+        raise ValueError(
+            "Unsupported comparator decision method; expected "
+            '"normalized_deviation".'
+        )
+    normalized = {"decision_method": "normalized_deviation"}
+    for name in ("warning_sd", "review_sd", "failure_sd"):
+        try:
+            threshold = float(settings[name])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(
+                f'Comparator setting "{name}" must be a positive number.'
+            ) from exc
+        if not math.isfinite(threshold) or threshold <= 0:
+            raise ValueError(
+                f'Comparator setting "{name}" must be a positive number.'
+            )
+        normalized[name] = threshold
+    if not (
+        normalized["warning_sd"]
+        < normalized["review_sd"]
+        < normalized["failure_sd"]
+    ):
+        raise ValueError(
+            "Comparator SD thresholds must be strictly increasing."
+        )
+    return normalized
 
 
 def compare_observed_value(config_path, treatment_profile, analysis, measurement,
                            observed_value, phase=None, record_type="Phase Summary",
                            vibration="All Vibrations", range_selection_method=None,
                            device_number=None):
-    """Compare one observed numeric value against a baseline range."""
+    """Score one observed numeric value against its baseline distribution."""
     observed = pd.to_numeric(pd.Series([observed_value]), errors="coerce").iloc[0]
-    if not math.isfinite(float(observed)):
-        return {
-            "status": "INCONCLUSIVE",
-            "observed": None,
-            "lower": None,
-            "upper": None,
-        }
+    loaded, _profile = get_profile_config(config_path, treatment_profile)
+    settings = _validated_comparison_settings(loaded["config"])
+    warning_sd = settings["warning_sd"]
+    review_sd = settings["review_sd"]
+    failure_sd = settings["failure_sd"]
     baseline = get_range_row(
         config_path,
         treatment_profile,
@@ -213,15 +262,52 @@ def compare_observed_value(config_path, treatment_profile, analysis, measurement
         range_selection_method=range_selection_method,
         device_number=device_number,
     )
+    row = baseline["row"]
+    if not math.isfinite(float(observed)):
+        return {
+            "severity": "INCONCLUSIVE",
+            "observed": None,
+            "lower": baseline["lower"],
+            "upper": baseline["upper"],
+            "deviation_sd": None,
+            "method": baseline["method"],
+            "range_csv": baseline["range_csv"],
+            "baseline_statistics": row,
+            "comparison_settings": settings,
+        }
     observed = float(observed)
+    mean = pd.to_numeric(
+        pd.Series([row.get("mean")]), errors="coerce"
+    ).iloc[0]
+    std = pd.to_numeric(pd.Series([row.get("std")]), errors="coerce").iloc[0]
+    if not math.isfinite(float(mean)) or not math.isfinite(float(std)):
+        severity = "INCONCLUSIVE"
+        deviation_sd = None
+    elif std < 0:
+        raise ValueError("Baseline standard deviation cannot be negative.")
+    elif std == 0:
+        severity = "NORMAL" if observed == float(mean) else "INCONCLUSIVE"
+        deviation_sd = 0.0 if observed == float(mean) else None
+    else:
+        deviation_sd = abs(observed - float(mean)) / float(std)
+        if deviation_sd < warning_sd:
+            severity = "NORMAL"
+        elif deviation_sd < review_sd:
+            severity = "WARNING"
+        elif deviation_sd <= failure_sd:
+            severity = "REVIEW"
+        else:
+            severity = "FAIL CANDIDATE"
     return {
-        "status": "PASS" if baseline["lower"] <= observed <= baseline["upper"] else "FAIL",
+        "severity": severity,
         "observed": observed,
         "lower": baseline["lower"],
         "upper": baseline["upper"],
+        "deviation_sd": deviation_sd,
         "method": baseline["method"],
         "range_csv": baseline["range_csv"],
-        "baseline_statistics": baseline["row"],
+        "baseline_statistics": row,
+        "comparison_settings": settings,
     }
 
 
@@ -237,6 +323,7 @@ def compare_range_export(
 ):
     """Compare exported-range measurements against each enabled range output."""
     loaded, profile = get_profile_config(config_path, treatment_profile)
+    _validated_comparison_settings(loaded["config"])
     profile_name = canonical_treatment_profile(treatment_profile)
     comparison = comparison[
         comparison["Treatment profile"].map(canonical_treatment_profile)
@@ -296,7 +383,56 @@ def compare_range_export(
                 if valid.empty:
                     continue
 
-                if analysis == "phase_population":
+                if analysis == "device_variability":
+                    grouped = valid.groupby(
+                        ["Device number", "Phase", "Vibration"],
+                        dropna=False,
+                        sort=False,
+                    )
+                    aggregates = (
+                        (
+                            (keys[1], keys[2]),
+                            _variability_value(group[measurement], statistic),
+                            len(group),
+                            keys[0],
+                            [
+                                _variability_value(
+                                    group[measurement], statistic
+                                )
+                            ],
+                            None,
+                            f"{measurement} - {statistic_label}",
+                        )
+                        for keys, group in grouped
+                        for statistic, statistic_label in (
+                            ("std", "SD"),
+                            ("variance", "Variance"),
+                            ("iqr", "IQR"),
+                            ("cv_pct", "CV%"),
+                        )
+                    )
+                elif record_type.casefold() == "cycle detail" and analysis in (
+                    "phase_population",
+                    "device_level",
+                ):
+                    aggregates = (
+                        (
+                            (row["Phase"], row["Vibration"]),
+                            float(row[measurement]),
+                            1,
+                            row["Device number"] if analysis == "device_level" else None,
+                            [float(row[measurement])],
+                            {
+                                "number": row.get("Cycle #"),
+                                "start": row.get("Cycle Start (s)"),
+                                "end": row.get("Cycle End (s)"),
+                                "device": row.get("Device number"),
+                            },
+                            measurement,
+                        )
+                        for _, row in valid.iterrows()
+                    )
+                elif analysis == "phase_population":
                     dimensions = ["Phase", "Vibration"]
                     grouped = valid.groupby(dimensions, dropna=False, sort=False)
                     aggregates = (
@@ -306,6 +442,8 @@ def compare_range_export(
                             len(group),
                             None,
                             group[measurement].to_numpy(dtype=float),
+                            None,
+                            measurement,
                         )
                         for keys, group in grouped
                     )
@@ -319,41 +457,27 @@ def compare_range_export(
                             len(group),
                             keys[0],
                             group[measurement].to_numpy(dtype=float),
-                        )
-                        for keys, group in grouped
-                    )
-                else:
-                    per_device = (
-                        valid.groupby(
-                            ["Device number", "Phase", "Vibration"],
-                            dropna=False,
-                            sort=False,
-                        )[measurement]
-                        .mean()
-                        .reset_index()
-                    )
-                    grouped = per_device.groupby(
-                        ["Phase", "Vibration"], dropna=False, sort=False
-                    )
-                    aggregates = (
-                        (
-                            keys,
-                            float(group[measurement].mean()),
-                            len(group),
                             None,
-                            group[measurement].to_numpy(dtype=float),
+                            measurement,
                         )
                         for keys, group in grouped
                     )
-
-                for keys, observed, count, device, comparison_values in aggregates:
+                for (
+                    keys,
+                    observed,
+                    count,
+                    device,
+                    comparison_values,
+                    cycle,
+                    comparison_measurement,
+                ) in aggregates:
                     phase, vibration = keys
                     try:
                         result = compare_observed_value(
                             loaded["path"],
                             profile_name,
                             analysis,
-                            measurement,
+                            comparison_measurement,
                             observed,
                             phase=phase,
                             record_type=record_type,
@@ -363,10 +487,11 @@ def compare_range_export(
                         )
                     except (OSError, ValueError, KeyError, TypeError) as exc:
                         result = {
-                            "status": "INCONCLUSIVE",
+                            "severity": "INCONCLUSIVE",
                             "observed": observed,
                             "lower": None,
                             "upper": None,
+                            "deviation_sd": None,
                             "error": str(exc),
                         }
                     rows.append(
@@ -377,9 +502,11 @@ def compare_range_export(
                             "phase": phase,
                             "vibration": vibration,
                             "record_type": record_type,
-                            "measurement": measurement,
+                            "measurement": comparison_measurement,
+                            "comparison_measurement": comparison_measurement,
                             "count": count,
                             "comparison_values": comparison_values,
+                            "cycle": cycle,
                             **result,
                         }
                     )

@@ -139,6 +139,24 @@ def _run_variability_analysis_outputs(
                 **summarize_values(group["mean"], population=True),
             }
         )
+        for statistic, statistic_label in (
+            ("std", "SD"),
+            ("variance", "Variance"),
+            ("iqr", "IQR"),
+            ("cv_pct", "CV%"),
+        ):
+            variability_rows.append(
+                {
+                    "Treatment profile": keys[0],
+                    "Vibration": keys[1],
+                    "Record Type": keys[2],
+                    "Phase": keys[3],
+                    "Measurement": f"{keys[4]} - {statistic_label}",
+                    **summarize_values(
+                        group[statistic], population=True
+                    ),
+                }
+            )
     variability = pd.DataFrame(variability_rows)
     variability_path = os.path.join(
         statistics_dir, "device_variability_statistics.csv"

@@ -61,13 +61,21 @@ def _add_assessment_summary(
     client_facing,
     client_description,
     range_comparison=False,
+    range_summary=False,
 ):
     if client_facing:
         document.add_heading("Quality assurance summary", level=2)
         summary_status = document.add_paragraph()
         summary_status.add_run(f"Assessment: {assessment}").bold = True
         document.add_paragraph(client_description)
-        if range_comparison:
+        if range_summary:
+            document.add_paragraph(
+                "Severity is based on normalized SD distance from the "
+                "known-good reference distribution. It is not a final "
+                "pass/fail decision. The selected acceptable boundary is "
+                "shown for context only."
+            )
+        elif range_comparison:
             document.add_paragraph(
                 "The assessment checks the phase-level, device-level, and "
                 "device-variability comparison values against the selected "
@@ -88,19 +96,31 @@ def _add_assessment_summary(
     ).bold = True
     assessment_line.add_run(assessment)
     summary_heading = (
-        "Reason for failure"
+        "Deviation summary"
+        if range_summary
+        else "Reason for failure"
         if assessment == "FAIL"
         else "Reason for review"
         if assessment == "REVIEW"
         else "Assessment summary"
     )
     document.add_paragraph(summary_heading, style="Heading 2")
-    if assessment == "PASS":
+    if range_summary:
+        for reason in assessment_reasons:
+            document.add_paragraph(reason, style="List Bullet")
+    elif assessment == "PASS":
         document.add_paragraph(assessment_reasons[0])
     else:
         for reason in assessment_reasons:
             document.add_paragraph(reason, style="List Bullet")
-    if range_comparison:
+    if range_summary:
+        document.add_paragraph(
+            "Each reported value is scored by its distance from the "
+            "corresponding reference mean in standard deviations. The "
+            "reference SD bands and selected acceptable boundary are "
+            "contextual only; this is not a final pass/fail determination."
+        )
+    elif range_comparison:
         document.add_paragraph(
             "Each reported comparison mean is checked against the selected "
             "acceptable boundary from the corresponding phase-level, "
@@ -335,6 +355,7 @@ def _add_report_content(
         client_facing,
         client_description,
         range_comparison,
+        range_summary,
     )
     _add_phase_sections(
         document,

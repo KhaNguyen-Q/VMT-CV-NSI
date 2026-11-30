@@ -106,11 +106,15 @@ class BaselineSelectionDialog(QDialog):
         form.addRow("Or choose a config", baseline_controls)
 
         self.range_method_combo = QComboBox(self)
-        self.range_method_combo.addItem("Use config default (P5-P95)", "p5_p95")
-        self.range_method_combo.addItem("Mean +/- 2 SD", "2sd")
-        self.range_method_combo.addItem("Mean +/- 3 SD", "3sd")
-        self.range_method_combo.addItem("IQR fences", "iqr")
-        form.addRow("Range selection", self.range_method_combo)
+        self.range_method_combo.addItem("P05-P95 reference band", "p5_p95")
+        self.range_method_combo.addItem("Mean +/- 2 SD reference band", "2sd")
+        self.range_method_combo.addItem("Mean +/- 3 SD reference band", "3sd")
+        self.range_method_combo.addItem("IQR reference fences", "iqr")
+        self.range_method_combo.setToolTip(
+            "Shown as contextual reference bounds only; deviation severity is "
+            "calculated from the baseline mean and standard deviation."
+        )
+        form.addRow("Reference band (context only)", self.range_method_combo)
 
         self.set_default_check = QCheckBox(
             "Set this baseline as the default for this treatment profile",

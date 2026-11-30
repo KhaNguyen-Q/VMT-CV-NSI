@@ -2,6 +2,7 @@
 
 import csv
 import json
+import math
 import os
 from inspect import signature
 from io import BytesIO
@@ -743,8 +744,10 @@ def _range_export_boxplot_figure(comparison_rows):
     comparison_boxes = []
     labels = []
     positions = []
+    plotted_measurement = None
     for row in comparison_rows:
-        if row["measurement"] != "Amplitude (mm)":
+        measurement = row["measurement"]
+        if measurement not in ("Amplitude (mm)", "Amplitude (mm) - SD"):
             continue
         baseline = row.get("baseline_statistics")
         values = np.asarray(row["comparison_values"], dtype=float)
@@ -765,6 +768,7 @@ def _range_export_boxplot_figure(comparison_rows):
         if row["device"] is not None:
             context.insert(0, f"Device {row['device']}")
         labels.append(" / ".join(context))
+        plotted_measurement = measurement
         baseline_boxes.append(
             {
                 "label": "Expected baseline",
@@ -820,8 +824,10 @@ def _range_export_boxplot_figure(comparison_rows):
             box.set_alpha(0.65)
 
     axis.set_yticks(positions, labels)
-    axis.set_xlabel("Amplitude (mm)")
-    axis.set_title("Amplitude distribution: expected baseline vs comparison")
+    axis.set_xlabel(plotted_measurement)
+    axis.set_title(
+        f"{plotted_measurement} distribution: expected baseline vs comparison"
+    )
     axis.grid(axis="x", alpha=0.25)
     axis.legend(
         handles=(
@@ -861,14 +867,16 @@ def _range_export_report_data(window, selection):
         comparison,
         selection["range_selection_method"],
     )
-    statuses = []
+    severities = []
     csv_rows = []
+    summary_csv_rows = []
     output_summaries = []
     for label, comparison_rows in comparison_sections:
         detail_display_rows = []
         by_measurement = {}
+        by_phase_vibration = {}
         for result in comparison_rows:
-            measurement = result["measurement"]
+            measurement = result["comparison_measurement"]
             suffix = suffixes.get(measurement, "")
             context = [
                 f"Phase {result['phase']}"
@@ -880,42 +888,117 @@ def _range_export_report_data(window, selection):
             if result["device"] is not None:
                 context.insert(0, f"Device {result['device']}")
             metric_label = " / ".join((*context, measurement))
-            if result["lower"] is None or result["upper"] is None:
-                baseline_value = result.get("error", "Acceptable range unavailable")
-                statuses.append("INCONCLUSIVE")
+            statistics = result.get("baseline_statistics", {})
+            severity = result["severity"]
+            severities.append(severity)
+            mean = statistics.get("mean")
+            std = statistics.get("std")
+            if mean is None or pd.isna(mean):
+                baseline_value = "Reference mean unavailable"
             else:
-                baseline_value = (
-                    f"[{result['lower']:.3f}, {result['upper']:.3f}]"
-                    f"{suffix} ({result.get('method', selection['range_selection_method'])})"
-                )
-                statuses.append(result["status"])
+                baseline_value = f"{float(mean):.3f}{suffix}"
             if result["observed"] is None:
-                comparison_value = f"Not available - {result['status']}"
+                comparison_value = f"Not available - {severity}"
             else:
                 comparison_value = (
                     f"{result['observed']:.3f}{suffix} (n={result['count']})"
-                    f" - {result['status']}"
+                    f" - {severity}"
                 )
             detail_display_rows.append(
                 (metric_label, baseline_value, comparison_value)
             )
-            by_measurement.setdefault(measurement, []).append(result["status"])
+            by_measurement.setdefault(measurement, []).append(result)
+            thresholds = result.get("comparison_settings", {})
+            warning_sd = thresholds.get("warning_sd")
+            review_sd = thresholds.get("review_sd")
+            failure_sd = thresholds.get("failure_sd")
+            numeric_mean = (
+                float(mean)
+                if mean is not None and pd.notna(mean)
+                else None
+            )
+            numeric_std = (
+                float(std)
+                if std is not None and pd.notna(std)
+                else None
+            )
+            cycle = result.get("cycle") or {}
+            phase_vibration_key = (
+                cycle.get("device") or result["device"] or "",
+                result["phase"],
+                result["vibration"],
+            )
+            by_phase_vibration.setdefault(phase_vibration_key, []).append(result)
+            row_type = (
+                "Cycle detail"
+                if str(result["record_type"]).casefold() == "cycle detail"
+                else "Measurement"
+            )
             csv_rows.append(
                 {
+                    "Row type": row_type,
                     "Analysis output": label,
-                    "Device number": result["device"] or "",
+                    "Device number": cycle.get("device") or result["device"] or "",
                     "Phase": result["phase"],
                     "Vibration": result["vibration"],
                     "Record type": result["record_type"],
+                    "Cycle #": cycle.get("number", ""),
+                    "Cycle start (s)": cycle.get("start", ""),
+                    "Cycle end (s)": cycle.get("end", ""),
                     "Measurement": measurement,
                     "Values included (n)": result["count"],
-                    "Comparison mean": result["observed"],
-                    "Acceptable lower bound": result["lower"],
-                    "Acceptable upper bound": result["upper"],
-                    "Range method": result.get(
+                    "Baseline output": numeric_mean,
+                    "Test output": result["observed"],
+                    "Baseline SD": numeric_std,
+                    "Baseline variance": statistics.get("variance"),
+                    "Warning threshold (SD)": warning_sd,
+                    "Review threshold (SD)": review_sd,
+                    "Failure threshold (SD)": failure_sd,
+                    "Lower warning band": (
+                        numeric_mean - warning_sd * numeric_std
+                        if numeric_mean is not None and numeric_std is not None
+                        else None
+                    ),
+                    "Upper warning band": (
+                        numeric_mean + warning_sd * numeric_std
+                        if numeric_mean is not None and numeric_std is not None
+                        else None
+                    ),
+                    "Lower review band": (
+                        numeric_mean - review_sd * numeric_std
+                        if numeric_mean is not None and numeric_std is not None
+                        else None
+                    ),
+                    "Upper review band": (
+                        numeric_mean + review_sd * numeric_std
+                        if numeric_mean is not None and numeric_std is not None
+                        else None
+                    ),
+                    "Lower fail-candidate band": (
+                        numeric_mean - failure_sd * numeric_std
+                        if numeric_mean is not None and numeric_std is not None
+                        else None
+                    ),
+                    "Upper fail-candidate band": (
+                        numeric_mean + failure_sd * numeric_std
+                        if numeric_mean is not None and numeric_std is not None
+                        else None
+                    ),
+                    "Reference P05 lower": statistics.get("range_p05_lower"),
+                    "Reference P95 upper": statistics.get("range_p95_upper"),
+                    "Reference 2 SD lower": statistics.get("range_2sd_lower"),
+                    "Reference 2 SD upper": statistics.get("range_2sd_upper"),
+                    "Reference 3 SD lower": statistics.get("range_3sd_lower"),
+                    "Reference 3 SD upper": statistics.get("range_3sd_upper"),
+                    "Reference IQR lower": statistics.get("range_iqr_lower"),
+                    "Reference IQR upper": statistics.get("range_iqr_upper"),
+                    "Selected reference lower": result["lower"],
+                    "Selected reference upper": result["upper"],
+                    "Reference range method": result.get(
                         "method", selection["range_selection_method"]
                     ),
-                    "Result": result["status"],
+                    "Normalized deviation (SD)": result["deviation_sd"],
+                    "Severity": severity,
                     "Reference range CSV": result.get("range_csv", ""),
                     "Range issue": result.get("error", ""),
                 }
@@ -938,44 +1021,114 @@ def _range_export_report_data(window, selection):
         )
 
         summary_rows = []
-        for measurement, measurement_statuses in by_measurement.items():
-            passed = measurement_statuses.count("PASS")
-            failed = measurement_statuses.count("FAIL")
-            inconclusive = measurement_statuses.count("INCONCLUSIVE")
+        for (device, phase, vibration), results in by_phase_vibration.items():
+            values = [result["severity"] for result in results]
+            counts = {
+                severity: values.count(severity)
+                for severity in (
+                    "NORMAL",
+                    "WARNING",
+                    "REVIEW",
+                    "FAIL CANDIDATE",
+                    "INCONCLUSIVE",
+                )
+            }
+            summary_csv_rows.append(
+                {
+                    "Row type": "Summary",
+                    "Analysis output": label,
+                    "Device number": device,
+                    "Phase": phase,
+                    "Vibration": vibration,
+                    "Measurement": "Overall",
+                    "Values included (n)": len(values),
+                    "Severity": _highest_deviation_severity(values),
+                    **_deviation_summary(results),
+                    **{
+                        f"{severity.title()} count": count
+                        for severity, count in counts.items()
+                    },
+                }
+            )
+        for measurement, measurement_results in by_measurement.items():
+            measurement_statuses = [
+                result["severity"] for result in measurement_results
+            ]
+            counts = {
+                severity: measurement_statuses.count(severity)
+                for severity in (
+                    "NORMAL",
+                    "WARNING",
+                    "REVIEW",
+                    "FAIL CANDIDATE",
+                    "INCONCLUSIVE",
+                )
+            }
+            summary_severity = _highest_deviation_severity(
+                measurement_statuses
+            )
             summary_rows.append(
                 (
                     measurement,
                     str(len(measurement_statuses)),
-                    f"{passed} pass; {failed} fail; "
-                    f"{inconclusive} inconclusive",
+                    f"{summary_severity}; "
+                    + "; ".join(
+                        f"{count} {severity.lower()}"
+                        for severity, count in counts.items()
+                    ),
                 )
             )
-        measurement_statuses = [
-            status
+            summary_csv_rows.append(
+                {
+                    "Row type": "Summary",
+                    "Analysis output": label,
+                    "Measurement": measurement,
+                    "Values included (n)": len(measurement_statuses),
+                    "Severity": summary_severity,
+                    **_deviation_summary(
+                        measurement_results,
+                        variability=label == "Device-variability",
+                    ),
+                    **{
+                        f"{severity.title()} count": count
+                        for severity, count in counts.items()
+                    },
+                }
+            )
+        measurement_results = [
+            result
             for values in by_measurement.values()
-            for status in values
+            for result in values
         ]
-        output_status = (
-            "FAIL"
-            if "FAIL" in measurement_statuses
-            else "INCONCLUSIVE"
-            if "INCONCLUSIVE" in measurement_statuses
-            else "PASS"
-        )
+        measurement_statuses = [
+            result["severity"] for result in measurement_results
+        ]
+        output_status = _highest_deviation_severity(measurement_statuses)
+        output_counts = {
+            severity: sum(
+                sum(
+                    result["severity"] == severity
+                    for result in values
+                )
+                for values in by_measurement.values()
+            )
+            for severity in (
+                "NORMAL",
+                "WARNING",
+                "REVIEW",
+                "FAIL CANDIDATE",
+                "INCONCLUSIVE",
+            )
+        }
         output_summaries.append(
             {
                 "analysis": label,
-                "result": output_status,
+                "severity": output_status,
                 "checked": len(comparison_rows),
-                "pass": sum(
-                    values.count("PASS") for values in by_measurement.values()
-                ),
-                "fail": sum(
-                    values.count("FAIL") for values in by_measurement.values()
-                ),
-                "inconclusive": sum(
-                    values.count("INCONCLUSIVE")
-                    for values in by_measurement.values()
+                **output_counts,
+                **_deviation_summary(
+                    measurement_results,
+                    variability=label == "Device-variability",
                 ),
             }
         )
@@ -983,11 +1136,29 @@ def _range_export_report_data(window, selection):
             (
                 "Overall",
                 str(len(comparison_rows)),
-                f"{output_summaries[-1]['pass']} pass; "
-                f"{output_summaries[-1]['fail']} fail; "
-                f"{output_summaries[-1]['inconclusive']} inconclusive "
-                f"- {output_status}",
+                f"{output_status}; "
+                + "; ".join(
+                    f"{count} {severity.lower()}"
+                    for severity, count in output_counts.items()
+                ),
             )
+        )
+        summary_csv_rows.append(
+            {
+                "Row type": "Summary",
+                "Analysis output": label,
+                "Measurement": "Overall",
+                "Values included (n)": len(comparison_rows),
+                "Severity": output_status,
+                **_deviation_summary(
+                    measurement_results,
+                    variability=label == "Device-variability",
+                ),
+                **{
+                    f"{severity.title()} count": count
+                    for severity, count in output_counts.items()
+                },
+            }
         )
         summary_sections.append(
             (
@@ -1000,7 +1171,75 @@ def _range_export_report_data(window, selection):
             )
         )
 
-    return summary_sections, detailed_sections, statuses, csv_rows, output_summaries
+    return (
+        summary_sections,
+        detailed_sections,
+        severities,
+        [*summary_csv_rows, *csv_rows],
+        output_summaries,
+    )
+
+
+def _deviation_summary(results, variability=False):
+    scored = [
+        result
+        for result in results
+        if result.get("deviation_sd") is not None
+        and math.isfinite(float(result["deviation_sd"]))
+    ]
+    deviations = [float(result["deviation_sd"]) for result in scored]
+    thresholds = (
+        scored[0].get("comparison_settings", {})
+        if scored
+        else {}
+    )
+    warning_sd = thresholds.get("warning_sd")
+    review_sd = thresholds.get("review_sd")
+    failure_sd = thresholds.get("failure_sd")
+    exceedances = {
+        "Measurements > warning threshold": 0,
+        "Measurements > review threshold": 0,
+        "Measurements > failure threshold": 0,
+    }
+    if variability:
+        exceedances.update(
+            {
+                "Variability metrics > warning threshold": 0,
+                "Variability metrics > review threshold": 0,
+                "Variability metrics > failure threshold": 0,
+            }
+        )
+    for result in scored:
+        deviation = float(result["deviation_sd"])
+        for label, threshold in (
+            ("warning", warning_sd),
+            ("review", review_sd),
+            ("failure", failure_sd),
+        ):
+            if threshold is not None and deviation > threshold:
+                exceedances[f"Measurements > {label} threshold"] += 1
+                if variability:
+                    exceedances[f"Variability metrics > {label} threshold"] += 1
+    return {
+        "Maximum Deviation Score (SD)": max(deviations, default=None),
+        "Mean Deviation Score (SD)": (
+            float(np.mean(deviations)) if deviations else None
+        ),
+        "Median Deviation Score (SD)": (
+            float(np.median(deviations)) if deviations else None
+        ),
+        **exceedances,
+    }
+
+
+def _highest_deviation_severity(severities):
+    severity_order = ("NORMAL", "WARNING", "REVIEW", "FAIL CANDIDATE")
+    scored_severities = [
+        severity for severity in severities if severity in severity_order
+    ]
+    if not scored_severities:
+        return "INCONCLUSIVE"
+    return max(scored_severities, key=severity_order.index)
 
 
 def _range_export_report_sections(window, selection):
@@ -1012,18 +1251,57 @@ def _range_export_report_sections(window, selection):
 
 def _write_range_comparison_csv(path, rows, metadata):
     detail_columns = [
+        "Row type",
         "Analysis output",
         "Device number",
         "Phase",
         "Vibration",
         "Record type",
+        "Cycle #",
+        "Cycle start (s)",
+        "Cycle end (s)",
         "Measurement",
         "Values included (n)",
-        "Comparison mean",
-        "Acceptable lower bound",
-        "Acceptable upper bound",
-        "Range method",
-        "Result",
+        "Baseline output",
+        "Test output",
+        "Baseline SD",
+        "Baseline variance",
+        "Warning threshold (SD)",
+        "Review threshold (SD)",
+        "Failure threshold (SD)",
+        "Lower warning band",
+        "Upper warning band",
+        "Lower review band",
+        "Upper review band",
+        "Lower fail-candidate band",
+        "Upper fail-candidate band",
+        "Reference P05 lower",
+        "Reference P95 upper",
+        "Reference 2 SD lower",
+        "Reference 2 SD upper",
+        "Reference 3 SD lower",
+        "Reference 3 SD upper",
+        "Reference IQR lower",
+        "Reference IQR upper",
+        "Selected reference lower",
+        "Selected reference upper",
+        "Reference range method",
+        "Normalized deviation (SD)",
+        "Severity",
+        "Normal count",
+        "Warning count",
+        "Review count",
+        "Fail Candidate count",
+        "Inconclusive count",
+        "Maximum Deviation Score (SD)",
+        "Mean Deviation Score (SD)",
+        "Median Deviation Score (SD)",
+        "Measurements > warning threshold",
+        "Measurements > review threshold",
+        "Measurements > failure threshold",
+        "Variability metrics > warning threshold",
+        "Variability metrics > review threshold",
+        "Variability metrics > failure threshold",
         "Reference range CSV",
         "Range issue",
     ]
@@ -1037,13 +1315,25 @@ def _write_range_comparison_csv(path, rows, metadata):
         writer = csv.DictWriter(handle, fieldnames=columns)
         writer.writeheader()
         for row in rows:
+            output_row = {
+                **row,
+                **{
+                    metadata_columns[key]: value
+                    for key, value in metadata.items()
+                },
+            }
             writer.writerow(
                 {
-                    **row,
-                    **{
-                        metadata_columns[key]: value
-                        for key, value in metadata.items()
-                    },
+                    key: (
+                        ""
+                        if value is None
+                        or (
+                            isinstance(value, (float, np.floating))
+                            and not math.isfinite(float(value))
+                        )
+                        else value
+                    )
+                    for key, value in output_row.items()
                 }
             )
 
@@ -1053,7 +1343,7 @@ def _save_range_export_report(window, path, report_metadata, selection):
         (
             report_sections,
             detailed_sections,
-            statuses,
+            severities,
             csv_rows,
             output_summaries,
         ) = _range_export_report_data(window, selection)
@@ -1061,8 +1351,8 @@ def _save_range_export_report(window, path, report_metadata, selection):
         QMessageBox.warning(
             window,
             "Export report table",
-            f"Could not compare the exported ranges with the configured "
-            f"acceptable ranges:\n{exc}",
+            f"Could not score the exported ranges against the configured "
+            f"reference distributions:\n{exc}",
         )
         return
     if not any(section[1] for section in report_sections):
@@ -1080,38 +1370,30 @@ def _save_range_export_report(window, path, report_metadata, selection):
     compare_name = os.path.splitext(
         os.path.basename(selection["comparison_csv"])
     )[0]
-    client_path = os.path.splitext(path)[0] + "_CLIENT.docx"
     csv_path = os.path.splitext(path)[0] + ".csv"
+    client_path = os.path.splitext(path)[0] + "_CLIENT.docx"
     json_path = os.path.splitext(path)[0] + ".json"
-    if "FAIL" in statuses:
-        assessment = "FAIL"
-        assessment_reasons = []
-    elif not statuses or "INCONCLUSIVE" in statuses:
-        assessment = "INCONCLUSIVE"
-        assessment_reasons = []
-    else:
-        assessment = "PASS"
-        assessment_reasons = []
-    assessment_reasons.extend(
-        (
-            f"{summary['analysis']}: {summary['result']} - "
-            f"{summary['pass']} pass, {summary['fail']} fail, "
-            f"{summary['inconclusive']} inconclusive "
-            f"({summary['checked']} checked)."
+    assessment = _highest_deviation_severity(severities)
+    severity_names = (
+        "NORMAL",
+        "WARNING",
+        "REVIEW",
+        "FAIL CANDIDATE",
+        "INCONCLUSIVE",
+    )
+    assessment_reasons = [
+        f"{summary['analysis']}: {summary['severity']}; "
+        + "; ".join(
+            f"{summary[severity]} {severity.lower()}"
+            for severity in severity_names
         )
+        + f" ({summary['checked']} measurements)."
         for summary in output_summaries
-    )
-    conclusion = "; ".join(
-        f"{summary['analysis']}: {summary['result']} "
-        f"({summary['pass']} pass, {summary['fail']} fail, "
-        f"{summary['inconclusive']} inconclusive)"
-        for summary in output_summaries
-    )
+    ]
     client_description = (
-        f"Overall assessment: {assessment}. {conclusion}. "
-        "The three tables summarize the phase-level, device-level, and "
-        "device-variability outputs. The companion CSV contains the detailed "
-        "measurement rows and their configured acceptable ranges."
+        "This report describes normalized deviations from the selected "
+        "known-good reference population. Severity categories are statistical "
+        "signals, not final pass/fail determinations."
     )
     try:
         save_reports(
@@ -1151,7 +1433,7 @@ def _save_range_export_report(window, path, report_metadata, selection):
     QMessageBox.information(
         window,
         "Export report table",
-        f"Saved reports and detailed comparison CSV:\n{path}\n{client_path}\n"
+        f"Saved deviation assessment reports:\n{path}\n{client_path}\n"
         f"{csv_path}\n{json_path}",
     )
 
@@ -1174,21 +1456,18 @@ def _save_report_table(window):
         return
 
     start_dir = window._csv_start_dir()
-    suggested = (
-        os.path.join(start_dir, "comparison_report.docx")
-        if start_dir
-        else "comparison_report.docx"
-    )
+    is_range_export = baseline_selection["comparison_format"] == "range_export"
+    extension = ".docx"
+    suggested_name = "comparison_report.docx"
+    suggested = os.path.join(start_dir, suggested_name) if start_dir else suggested_name
+    file_filter = "Word documents (*.docx);;All files (*)"
     path, _ = QFileDialog.getSaveFileName(
-        window,
-        "Export comparison report table",
-        suggested,
-        "Word documents (*.docx);;All files (*)",
+        window, "Export comparison report table", suggested, file_filter
     )
     if not path:
         return
-    if not path.lower().endswith(".docx"):
-        path += ".docx"
+    if not path.lower().endswith(extension):
+        path += extension
 
     metadata_dialog = ReportMetadataDialog(
         window,
@@ -1205,7 +1484,7 @@ def _save_report_table(window):
             "Comparison CSV": baseline_selection["comparison_csv"],
         }
     )
-    if baseline_selection["comparison_format"] == "range_export":
+    if is_range_export:
         _save_range_export_report(
             window,
             path,

@@ -192,8 +192,13 @@ class RangeAnalysisWindow(QWidget):
             return
 
         try:
-            master_df, file_report = load_range_csvs(self._csv_paths)
-            outputs = run_all_analyses(master_df, run_dir, file_report=file_report)
+            master_df, file_report = load_range_csvs(
+                self._csv_paths,
+                treatment_profile=treatment_profile,
+            )
+            outputs = run_all_analyses(
+                master_df, run_dir, file_report=file_report
+            )
         except (OSError, ValueError, UnicodeError) as exc:
             QMessageBox.warning(self, "Analysis failed", str(exc))
             self.status_label.setText("Analysis failed.")
@@ -229,11 +234,25 @@ class RangeAnalysisWindow(QWidget):
         loaded_files = int(
             (file_report["Summary rows loaded"] > 0).sum()
         )
+        other_profiles = sorted(
+            {
+                profile
+                for value in file_report["Other treatment profiles skipped"]
+                if value
+                for profile in value.split("; ")
+            }
+        )
+        profile_note = (
+            f" Ignored other treatment profiles: {', '.join(other_profiles)}."
+            if other_profiles
+            else ""
+        )
         self.status_label.setText(
-            f"Loaded {int(file_report['Summary rows loaded'].sum())} event summaries "
-            f"and {int(file_report['Cycle-detail rows loaded'].sum())} cycle details "
-            f"from {loaded_files} files. "
-            f"Saved results to {run_dir}"
+            f"Analyzed {int(file_report['Summary rows loaded'].sum())} event "
+            f"summaries and "
+            f"{int(file_report['Cycle-detail rows loaded'].sum())} cycle details "
+            f"for {treatment_profile} from {loaded_files} files."
+            f"{profile_note} Saved results to {run_dir}"
         )
         QMessageBox.information(
             self,

@@ -39,8 +39,13 @@ REQUIRED_COLUMNS = (
 )
 
 
-def load_range_csvs(paths):
-    """Return all valid range-export rows and a per-file ingestion report."""
+def load_range_csvs(paths, treatment_profile=None):
+    """Load range rows, optionally restricting them to one treatment profile."""
+    selected_profile = (
+        canonical_treatment_profile(treatment_profile)
+        if treatment_profile is not None
+        else None
+    )
     records = []
     file_reports = []
 
@@ -51,9 +56,11 @@ def load_range_csvs(paths):
             "Summary rows loaded": 0,
             "Cycle-detail rows loaded": 0,
             "Rows skipped": 0,
+            "Other treatment profiles skipped": "",
             "Numeric values missing or invalid": 0,
             "Status": "Loaded",
         }
+        other_profiles = set()
         try:
             with open(path, newline="", encoding="utf-8-sig") as handle:
                 reader = csv.DictReader(handle)
@@ -94,6 +101,13 @@ def load_range_csvs(paths):
                     ):
                         report["Rows skipped"] += 1
                         continue
+                    if (
+                        selected_profile is not None
+                        and normalized["Treatment profile"] != selected_profile
+                    ):
+                        report["Rows skipped"] += 1
+                        other_profiles.add(normalized["Treatment profile"])
+                        continue
 
                     if is_summary:
                         for column in NUMERIC_COLUMNS:
@@ -113,9 +127,18 @@ def load_range_csvs(paths):
                     records.append(normalized)
         except (OSError, csv.Error, UnicodeError) as exc:
             report["Status"] = f"Failed: {exc}"
+        report["Other treatment profiles skipped"] = "; ".join(
+            sorted(other_profiles)
+        )
         file_reports.append(report)
 
     if not any(row["Record Type"].casefold() == "phase summary" for row in records):
+        if selected_profile is not None:
+            raise ValueError(
+                f'No valid Phase Summary rows were found for selected '
+                f'treatment profile "{selected_profile}". Check the selected '
+                "files or choose another profile."
+            )
         raise ValueError(
             "No valid Phase Summary rows were found. Check the selected files "
             "and their exported range CSV format."

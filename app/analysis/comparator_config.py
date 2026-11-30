@@ -123,14 +123,16 @@ def generate_comparator_config(output_dir, ranges_dir=None):
             "enabled_analyses": enabled_analyses,
             "enabled_measurements": enabled_measurements,
             "range_selection_method": "p5_p95",
-            "warning_thresholds": None,
-            "failure_thresholds": None,
-            "scoring_rules": None,
-            "analysis_weighting": None,
         }
 
     config = {
         "schema_version": 1,
+        "comparison_settings": {
+            "decision_method": "normalized_deviation",
+            "warning_sd": 1.0,
+            "review_sd": 2.0,
+            "failure_sd": 3.0,
+        },
         "treatment_profiles": treatment_profiles,
     }
     config_path = os.path.join(output_dir, "comparator_config.json")
