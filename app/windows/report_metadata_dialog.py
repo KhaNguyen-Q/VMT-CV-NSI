@@ -38,8 +38,8 @@ class ReportMetadataDialog(QDialog):
 
         self._treatment_profile = QComboBox(self)
         self._treatment_profile.addItem("Select treatment profile", None)
-        for treatment_profile in TREATMENT_PROFILES:
-            self._treatment_profile.addItem(treatment_profile, treatment_profile)
+        for profile in TREATMENT_PROFILES:
+            self._treatment_profile.addItem(profile, profile)
         self._treatment_profile.addItem("Other", _OTHER_PROFILE)
         self._treatment_profile.currentIndexChanged.connect(
             self._update_custom_profile_visibility
@@ -49,20 +49,24 @@ class ReportMetadataDialog(QDialog):
         self._custom_treatment_profile.setPlaceholderText(
             "Enter a treatment profile"
         )
-        if treatment_profile is None:
+        if self._fixed_treatment_profile is None:
             form.addRow("Treatment profile", self._treatment_profile)
             form.addRow(self._custom_profile_label, self._custom_treatment_profile)
         else:
-            selected_index = self._treatment_profile.findData(treatment_profile)
+            selected_index = self._treatment_profile.findData(
+                self._fixed_treatment_profile
+            )
             if selected_index < 0:
                 self._treatment_profile.setCurrentIndex(
                     self._treatment_profile.count() - 1
                 )
-                self._custom_treatment_profile.setText(treatment_profile)
+                self._custom_treatment_profile.setText(
+                    self._fixed_treatment_profile
+                )
             else:
                 self._treatment_profile.setCurrentIndex(selected_index)
         self._update_custom_profile_visibility()
-        if treatment_profile is not None:
+        if self._fixed_treatment_profile is not None:
             self._treatment_profile.hide()
             self._custom_profile_label.hide()
             self._custom_treatment_profile.hide()

@@ -11,8 +11,14 @@ from PyQt5.QtWidgets import (
     QMessageBox,
     QSpinBox,
     QVBoxLayout,
+    QScrollArea,
+    QFrame,
+    QSizePolicy,
+    QStyle,
+    QStyleOptionButton,
+    QStylePainter,
 )
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, QRect, QSize
 from PyQt5.QtGui import QPixmap, QColor
 import pyqtgraph as pg
 import os
@@ -49,6 +55,39 @@ from utils.contansts import (
 )
 
 project_root = get_project_root(os.path.dirname(os.path.abspath(__file__)))
+
+
+class _SideTabButton(QPushButton):
+    """Vertical right-edge tab button that toggles the metadata side panel."""
+
+    def __init__(self, text="", parent=None):
+        super().__init__(text, parent)
+        self.setCheckable(True)
+        self.setFixedWidth(28)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        return QSize(28, max(120, hint.width()))
+
+    def paintEvent(self, _event):
+        painter = QStylePainter(self)
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        label = option.text
+        option.text = ""
+        painter.drawControl(QStyle.CE_PushButton, option)
+        painter.save()
+        painter.translate(self.width() / 2.0, self.height() / 2.0)
+        painter.rotate(-90)
+        rect = QRect(
+            -self.height() // 2,
+            -self.width() // 2,
+            self.height(),
+            self.width(),
+        )
+        painter.drawText(rect, Qt.AlignCenter, label)
+        painter.restore()
 
 
 class AppWindow(QWidget):
@@ -92,7 +131,8 @@ class AppWindow(QWidget):
         self.create_analyze_widget()
 
         self.create_layout()
-        self.setFixedWidth(self.disply_width)
+        self.setMinimumSize(960, 620)
+        self.resize(self.disply_width, self.display_height)
 
     def create_buttons(self):
         self.run_button = QPushButton("Run", self)
@@ -141,6 +181,8 @@ class AppWindow(QWidget):
     def create_labels(self):
         self.video_label = QLabel("No video selected", self)
         self.video_label.setAlignment(Qt.AlignCenter)
+        self.video_label.setMinimumSize(240, 180)
+        self.video_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.video_label.setStyleSheet(
             "font-size: 24px; background-color: black; color: white;"
         )
@@ -269,7 +311,8 @@ class AppWindow(QWidget):
         graph_container = QWidget()
         graph_container_layout = QVBoxLayout(graph_container)
         graph_container_layout.setContentsMargins(0, 0, 0, 0)
-        graph_container_layout.addWidget(self.graph_layout)
+        graph_container_layout.setSpacing(4)
+        graph_container_layout.addWidget(self.graph_layout, stretch=1)
 
         graph_navigation_layout = QHBoxLayout()
         graph_navigation_layout.setContentsMargins(0, 0, 0, 0)
@@ -295,31 +338,76 @@ class AppWindow(QWidget):
         graph_navigation_layout.addWidget(self.graph_right_button)
         graph_navigation_layout.addStretch()
         graph_container_layout.addLayout(graph_navigation_layout)
+        graph_container_layout.addWidget(self.analyze_widget.action_bar)
 
-        video_graph_splitter = QSplitter(Qt.Horizontal)
-        video_graph_splitter.addWidget(self.video_label)
-        video_graph_splitter.addWidget(graph_container)
-        video_graph_splitter.setSizes(
-            [int(self.display_height * 0.4), int(self.display_height * 0.6)]
+        left_pane = QWidget()
+        left_pane_layout = QVBoxLayout(left_pane)
+        left_pane_layout.setContentsMargins(0, 0, 0, 0)
+        left_pane_layout.setSpacing(6)
+        left_pane_layout.addWidget(self.video_label, stretch=1)
+        left_pane_layout.addWidget(self.hsv_slider, stretch=0)
+
+        self._metadata_drawer_width = 300
+        self.metadata_drawer = QScrollArea(self)
+        self.metadata_drawer.setWidgetResizable(True)
+        self.metadata_drawer.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.metadata_drawer.setFrameShape(QFrame.StyledPanel)
+        self.metadata_drawer.setMinimumWidth(260)
+        self.metadata_drawer.setWidget(self.analyze_widget)
+        self.metadata_drawer.setVisible(False)
+
+        self.main_splitter = QSplitter(Qt.Horizontal)
+        self.main_splitter.addWidget(left_pane)
+        self.main_splitter.addWidget(graph_container)
+        self.main_splitter.addWidget(self.metadata_drawer)
+        self.main_splitter.setStretchFactor(0, 2)
+        self.main_splitter.setStretchFactor(1, 3)
+        self.main_splitter.setStretchFactor(2, 0)
+        self.main_splitter.setSizes(
+            [int(self.disply_width * 0.38), int(self.disply_width * 0.62), 0]
         )
 
-        slider_analyze_splitter = QSplitter(Qt.Horizontal)
-        slider_analyze_splitter.addWidget(self.hsv_slider)
-        slider_analyze_splitter.addWidget(self.analyze_widget)
-        slider_analyze_splitter.setSizes(
-            [int(self.display_height * 0.4), int(self.display_height * 0.6)]
+        self.metadata_tab_button = _SideTabButton("◀  Metadata", self)
+        self.metadata_tab_button.setToolTip(
+            "Show or hide the metadata, fit parameters, and calibration side panel."
         )
+        self.metadata_tab_button.toggled.connect(self.toggle_metadata_panel)
+
+        content_layout = QHBoxLayout()
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(4)
+        content_layout.addWidget(self.main_splitter, stretch=1)
+        content_layout.addWidget(self.metadata_tab_button, stretch=0)
 
         grid_layout = QGridLayout()
         grid_layout.addLayout(button_layout, 0, 0)
         grid_layout.addWidget(self.roi_status_label, 1, 0)
-        grid_layout.addWidget(video_graph_splitter, 2, 0)
-        grid_layout.addWidget(slider_analyze_splitter, 3, 0)
+        grid_layout.addLayout(content_layout, 2, 0)
         grid_layout.setRowStretch(0, 0)
         grid_layout.setRowStretch(1, 0)
         grid_layout.setRowStretch(2, 1)
-        grid_layout.setRowStretch(3, 0)
         self.setLayout(grid_layout)
+
+    def toggle_metadata_panel(self, visible):
+        visible = bool(visible)
+        sizes = self.main_splitter.sizes()
+        if not visible and len(sizes) == 3 and sizes[2] > 0:
+            self._metadata_drawer_width = sizes[2]
+
+        self.metadata_drawer.setVisible(visible)
+        self.metadata_tab_button.setText(
+            "▶  Metadata" if visible else "◀  Metadata"
+        )
+
+        total = sum(sizes) if sum(sizes) > 0 else max(1, self.width() - 40)
+        left_w = sizes[0] if len(sizes) == 3 and sizes[0] > 0 else int(total * 0.38)
+        if visible:
+            drawer_w = min(max(260, self._metadata_drawer_width), max(260, int(total * 0.35)))
+            graph_w = max(240, total - left_w - drawer_w)
+            self.main_splitter.setSizes([left_w, graph_w, drawer_w])
+        else:
+            graph_w = max(240, total - left_w)
+            self.main_splitter.setSizes([left_w, graph_w, 0])
 
     def open_compare_window(self):
         if self._compare_window is None:
