@@ -24,3 +24,16 @@ changes-week8.md
 !docs/
 docs/*
 !docs/Statanalysisdoc.md
+
+data/csv/ProcessedData/
+data/csv/ProcessedData/**
+data/csv/ProcessedData/*
+data/csv/ProcessedData
+data/csv/ProcessedData.csv
+data/csv/ProcessedData.csv.gz
+data/csv/ProcessedData.csv.gz.part
+data/csv/ProcessedData.csv.gz.part.1
+data/csv/ProcessedData.csv.gz.part.2
+data/csv/ProcessedData.csv.gz.part.3
+data/csv/ProcessedData.csv.gz.part.4
+data/csv/ProcessedData.csv.gz.part.5
