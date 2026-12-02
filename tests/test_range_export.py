@@ -61,8 +61,8 @@ class RangeExportTests(unittest.TestCase):
         self.assertEqual(summary["Record Type"], "Phase Summary")
         self.assertEqual(summary["Cycle Count"], "2")
         self.assertEqual(summary["Duration (s)"], "4.000")
-        self.assertEqual(summary["High Peak (mm)"], "4.000")
-        self.assertEqual(summary["Low Peak (mm)"], "-2.000")
+        self.assertEqual(summary["High Peak (mm)"], "1.800")
+        self.assertEqual(summary["Low Peak (mm)"], "-4.200")
         self.assertEqual(summary["Peak-to-Peak (mm)"], "6.000")
         self.assertEqual(summary["Amplitude (mm)"], "3.000")
         self.assertEqual(summary["Cycle Period (s)"], "2.000")
@@ -70,8 +70,8 @@ class RangeExportTests(unittest.TestCase):
         self.assertEqual(summary["Client name"], "Test Client")
         self.assertEqual(summary["Date"], "2026-11-05")
         self.assertEqual(first_cycle["Cycle #"], "1")
-        self.assertEqual(first_cycle["High Peak (mm)"], "3.000")
-        self.assertEqual(first_cycle["Low Peak (mm)"], "-1.000")
+        self.assertEqual(first_cycle["High Peak (mm)"], "0.800")
+        self.assertEqual(first_cycle["Low Peak (mm)"], "-3.200")
         self.assertEqual(second_cycle["Peak-to-Peak (mm)"], "8.000")
         self.assertEqual(first_cycle["Device number"], "D-42")
 
@@ -86,8 +86,48 @@ class RangeExportTests(unittest.TestCase):
             with path.open(newline="", encoding="utf-8") as handle:
                 rows = list(csv.DictReader(handle))
 
-        self.assertEqual(rows[1]["High Peak (mm)"], "3.000")
-        self.assertEqual(rows[1]["Low Peak (mm)"], "-1.000")
+        self.assertEqual(rows[1]["High Peak (mm)"], "0.800")
+        self.assertEqual(rows[1]["Low Peak (mm)"], "-3.200")
+
+    def test_centers_each_phase_using_its_own_position_mean(self):
+        baseline = {
+            "time_s": np.arange(8, dtype=float),
+            "px": np.full(8, np.nan),
+            "mm": np.asarray(
+                [102, 98, 102, 98, 202, 198, 202, 198], dtype=float
+            ),
+        }
+        extrema = [
+            {"time_s": 0.0, "label": "top"},
+            {"time_s": 1.0, "label": "bottom"},
+            {"time_s": 2.0, "label": "top"},
+            {"time_s": 3.0, "label": "bottom"},
+            {"time_s": 4.0, "label": "top"},
+            {"time_s": 5.0, "label": "bottom"},
+            {"time_s": 6.0, "label": "top"},
+            {"time_s": 7.0, "label": "bottom"},
+        ]
+        phases = [
+            {"label": "Phase 1", "start_s": 0.0, "end_s": 3.0},
+            {"label": "Phase 2", "start_s": 4.0, "end_s": 7.0},
+        ]
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "ranges.csv"
+            write_range_export_csv(
+                path, phases, extrema, baseline, self.metadata
+            )
+            with path.open(newline="", encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
+
+        summaries = [row for row in rows if row["Record Type"] == "Phase Summary"]
+        details = [row for row in rows if row["Record Type"] == "Cycle Detail"]
+        self.assertEqual(len(summaries), 2)
+        self.assertEqual(len(details), 4)
+        for row in summaries + details:
+            self.assertEqual(row["High Peak (mm)"], "2.000")
+            self.assertEqual(row["Low Peak (mm)"], "-2.000")
+            self.assertEqual(row["Peak-to-Peak (mm)"], "4.000")
 
     def test_phase_one_summary_starts_at_first_cycle_peak(self):
         phase = [{"label": "Phase 1", "start_s": 0.5, "end_s": 4.0}]

@@ -1,4 +1,4 @@
-"""Save summary charts for statistical analysis outputs."""
+"""Save dot plots for statistical analysis outputs."""
 
 import os
 import re
@@ -8,125 +8,166 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 from analysis.loader import NUMERIC_COLUMNS
+
+
+FPS_GROUP_COLUMN = "FPS Group"
+ALL_FPS = "All FPS"
 
 
 def _safe_name(value):
     return re.sub(r"[^A-Za-z0-9._-]+", "_", str(value)).strip("_")
 
 
-def save_group_boxplots(dataframe, group_columns, output_dir, prefix):
-    """Save a box plot for each measurement, grouped by the requested columns."""
+def _group_labels(dataframe, group_columns):
+    return dataframe[list(group_columns)].astype(str).agg(" / ".join, axis=1)
+
+
+def _save_dotplot(
+    dataframe,
+    value_column,
+    group_columns,
+    path,
+    title,
+    ylabel,
+    hue_column=None,
+):
+    plot_data = dataframe.copy()
+    plot_data["_plot_category"] = _group_labels(plot_data, group_columns)
+    if hue_column and hue_column in plot_data:
+        plot_data["_plot_hue"] = plot_data[hue_column].fillna("Unknown").astype(str)
+    else:
+        plot_data["_plot_hue"] = "All data"
+    plot_data[value_column] = pd.to_numeric(
+        plot_data[value_column], errors="coerce"
+    )
+    plot_data = plot_data.dropna(subset=[value_column])
+    if plot_data.empty:
+        return None
+
+    hue_labels = sorted(plot_data["_plot_hue"].unique())
+    if len(hue_labels) > 1:
+        hue_labels = [label for label in hue_labels if label != ALL_FPS]
+        plot_data = plot_data[plot_data["_plot_hue"].isin(hue_labels)]
+    if plot_data.empty:
+        return None
+
+    category_labels = sorted(plot_data["_plot_category"].unique())
+    hue_positions = {label: index for index, label in enumerate(hue_labels)}
+    colors = plt.get_cmap("tab10")
+    figure_width = max(8, min(18, len(category_labels) * 1.15))
+    figure, axis = plt.subplots(figsize=(figure_width, 6))
+    random = np.random.default_rng(0)
+    labeled_hues = set()
+
+    for (category, hue), group in plot_data.groupby(
+        ["_plot_category", "_plot_hue"], sort=True, dropna=False
+    ):
+        values = group[value_column].to_numpy(dtype=float)
+        if not len(values):
+            continue
+        category_position = category_labels.index(category)
+        hue_position = hue_positions[hue]
+        offset = (hue_position - (len(hue_labels) - 1) / 2) * 0.28
+        x_values = (
+            category_position
+            + offset
+            + random.uniform(-0.055, 0.055, size=len(values))
+        )
+        hue_label = hue if hue_column and hue not in labeled_hues else None
+        axis.scatter(
+            x_values,
+            values,
+            s=26,
+            alpha=0.72,
+            color=colors(hue_position % 10),
+            label=hue_label,
+            zorder=2,
+        )
+        median = float(np.median(values))
+        axis.hlines(
+            median,
+            category_position + offset - 0.12,
+            category_position + offset + 0.12,
+            color="black",
+            linewidth=2.2,
+            zorder=3,
+        )
+        labeled_hues.add(hue)
+
+    axis.set_xticks(range(len(category_labels)))
+    axis.set_xticklabels(category_labels, rotation=30, ha="right")
+    axis.set_title(title)
+    axis.set_ylabel(ylabel)
+    axis.grid(axis="y", alpha=0.25, zorder=0)
+    if hue_column and hue_labels != [ALL_FPS]:
+        axis.legend(title=hue_column)
+    figure.tight_layout()
+    figure.savefig(path, dpi=150)
+    plt.close(figure)
+    return path
+
+
+def save_group_dotplots(
+    dataframe, group_columns, output_dir, prefix, hue_column=FPS_GROUP_COLUMN
+):
+    """Plot individual measurements with jitter and a median line per group."""
     os.makedirs(output_dir, exist_ok=True)
     paths = []
-    if len(dataframe) < 1:
+    if dataframe.empty:
         return paths
 
-    labels = dataframe[list(group_columns)].astype(str).agg(" / ".join, axis=1)
     for measurement in NUMERIC_COLUMNS:
-        plot_data = dataframe.assign(_group_label=labels)
-        grouped = [
-            group[measurement].dropna().to_numpy()
-            for _, group in plot_data.groupby("_group_label", sort=True)
-        ]
-        plot_labels = [
-            label
-            for label, group in plot_data.groupby("_group_label", sort=True)
-            if group[measurement].notna().any()
-        ]
-        grouped = [values for values in grouped if len(values)]
-        if not grouped:
+        if measurement not in dataframe:
             continue
-
-        width = max(8, min(18, len(plot_labels) * 0.6))
-        figure, axis = plt.subplots(figsize=(width, 6))
-        axis.boxplot(grouped, showmeans=True)
-        axis.set_xticks(range(1, len(plot_labels) + 1))
-        axis.set_xticklabels(plot_labels)
-        axis.set_title(f"{measurement} by " + ", ".join(group_columns))
-        axis.set_ylabel(measurement)
-        axis.tick_params(axis="x", labelrotation=35)
-        figure.tight_layout()
         path = os.path.join(
             output_dir, f"{prefix}_{_safe_name(measurement)}.png"
         )
-        figure.savefig(path, dpi=150)
-        plt.close(figure)
-        paths.append(path)
-    return paths
-
-
-def save_group_histograms(dataframe, group_columns, output_dir, prefix):
-    """Save grouped measurement histograms for event/device distributions."""
-    os.makedirs(output_dir, exist_ok=True)
-    paths = []
-    if len(dataframe) < 1:
-        return paths
-
-    labels = dataframe[list(group_columns)].astype(str).agg(" / ".join, axis=1)
-    plot_data = dataframe.assign(_group_label=labels)
-    groups = list(plot_data.groupby("_group_label", sort=True))
-    for measurement in NUMERIC_COLUMNS:
-        figure, axis = plt.subplots(figsize=(9, 6))
-        plotted = 0
-        for label, group in groups:
-            values = group[measurement].dropna().to_numpy()
-            if not len(values):
-                continue
-            axis.hist(values, bins="auto", alpha=0.45, label=label)
-            plotted += 1
-        if not plotted:
-            plt.close(figure)
-            continue
-        axis.set_title(f"{measurement} distribution")
-        axis.set_xlabel(measurement)
-        axis.set_ylabel("Event count")
-        if plotted <= 8:
-            axis.legend()
-        figure.tight_layout()
-        path = os.path.join(
-            output_dir, f"{prefix}_{_safe_name(measurement)}.png"
+        saved_path = _save_dotplot(
+            dataframe,
+            measurement,
+            group_columns,
+            path,
+            f"{measurement} by " + ", ".join(group_columns),
+            measurement,
+            hue_column=hue_column,
         )
-        figure.savefig(path, dpi=150)
-        plt.close(figure)
-        paths.append(path)
+        if saved_path:
+            paths.append(saved_path)
     return paths
 
 
 def save_device_mean_plots(device_summary, output_dir):
-    """Plot device-level means for each profile/phase/measurement."""
+    """Plot device means as individual points with a group median line."""
     os.makedirs(output_dir, exist_ok=True)
     paths = []
+    if device_summary.empty:
+        return paths
+    selected_summary = device_summary[
+        (device_summary["Record Type"] == "Phase Summary")
+        & (device_summary["Vibration"] == "All Vibrations")
+    ]
     for measurement in NUMERIC_COLUMNS:
-        selected = device_summary[device_summary["Measurement"] == measurement]
+        selected = selected_summary[
+            selected_summary["Measurement"] == measurement
+        ].copy()
         if selected.empty:
             continue
-        selected = selected.copy()
-        selected["_label"] = (
-            selected["Treatment profile"].astype(str)
-            + " / "
-            + selected["Device number"].astype(str)
-            + " / "
-            + selected["Phase"].astype(str)
-        )
-        figure, axis = plt.subplots(figsize=(max(8, min(18, len(selected) * 0.6)), 6))
-        axis.errorbar(
-            range(len(selected)),
-            selected["mean"],
-            yerr=selected["std"],
-            fmt="o",
-            capsize=3,
-        )
-        axis.set_xticks(range(len(selected)), selected["_label"], rotation=35, ha="right")
-        axis.set_title(f"Device means: {measurement}")
-        axis.set_ylabel(measurement)
-        figure.tight_layout()
         path = os.path.join(
             output_dir, f"device_means_{_safe_name(measurement)}.png"
         )
-        figure.savefig(path, dpi=150)
-        plt.close(figure)
-        paths.append(path)
+        saved_path = _save_dotplot(
+            selected,
+            "mean",
+            ("Treatment profile", "Phase"),
+            path,
+            f"Device means: {measurement}",
+            measurement,
+            hue_column=FPS_GROUP_COLUMN,
+        )
+        if saved_path:
+            paths.append(saved_path)
     return paths

@@ -24,7 +24,7 @@ mean in standard-deviation units; they do not make final pass/fail decisions.
 | [`treatment_profiles.py`](../app/analysis/treatment_profiles.py) | Defines built-in treatment-profile names and normalizes known spelling/punctuation variants to canonical names. |
 | [`loader.py`](../app/analysis/loader.py) | Defines the supported measurement columns, reads and validates range-export CSVs, normalizes profile names, and builds a per-file ingestion report. |
 | [`statistics.py`](../app/analysis/statistics.py) | Calculates descriptive statistics, derives reference boundaries from those statistics, and writes statistics/range CSVs. |
-| [`plots.py`](../app/analysis/plots.py) | Creates and saves boxplots, histograms, and device-mean/error-bar plots. |
+| [`plots.py`](../app/analysis/plots.py) | Creates and saves jittered dot plots with median lines for observations and device means. |
 | [`comparator_config.py`](../app/analysis/comparator_config.py) | Reads the three range tables and creates an editable `comparator_config.json` describing available profiles, analyses, measurements, and default range selection. |
 | [`runner.py`](../app/analysis/runner.py) | Orchestrates the analyses, statistics, range tables, plots, shared input files, and comparator configuration. It is the package's main workflow module. |
 
@@ -84,6 +84,13 @@ Cycle-detail summaries can also include `Cycle Start (s)` and `Cycle End (s)`.
 These are added to the measurements used for cycle-detail analysis by
 `CYCLE_DETAIL_NUMERIC_COLUMNS`.
 
+The range exporter reports `High Peak (mm)` and `Low Peak (mm)` as signed
+displacements from the mean position within each selected phase. It subtracts
+that phase's mean from each detected peak; `Peak-to-Peak (mm)` and
+`Amplitude (mm)` are differences and are unchanged by this centering. When an
+input tracking series has no millimeter samples, the exporter currently
+converts pixel positions using its `0.1 mm/pixel` fallback.
+
 ### `load_range_csvs(paths, treatment_profile=None)`
 
 For each supplied path, the loader:
@@ -140,7 +147,10 @@ Before analysis, `_analysis_rows()` copies the master DataFrame. If older or
 custom input data lacks `Record Type` or `Vibration`, it supplies `Phase
 Summary` or `All Vibrations`, respectively. It verifies there is at least one
 phase-summary row and ensures cycle-detail measurement columns exist and are
-numeric (invalid values become missing).
+numeric (invalid values become missing). It assigns every row to an FPS cohort:
+`<=200 FPS`, `>200 FPS`, or `Unknown FPS` for invalid FPS values. Exactly 200 FPS
+belongs to the lower cohort. When no valid FPS values are supplied, rows are
+grouped as `All FPS` without an artificial unknown-FPS cohort.
 
 `_summarize_records_by_vibration()` processes `Phase Summary` and `Cycle
 Detail` rows separately. For each record type, it calculates:
@@ -148,6 +158,9 @@ Detail` rows separately. For each record type, it calculates:
 1. An aggregate with `Vibration = "All Vibrations"`, grouped by the requested
    analysis dimensions.
 2. Additional groups split by the original `Vibration` label.
+3. When valid FPS data is present, an `All FPS` aggregate and separate
+   `FPS Group` results for each cohort, including `Unknown FPS` when some rows
+   lack a usable FPS value.
 
 Only groups with data produce rows. Consequently, vibration-specific rows may
 be absent for some devices or phases, and each row's `n` reflects the
@@ -162,18 +175,27 @@ cycle start and end times. The CSV identifies each row's record type and
 vibration grouping.
 
 Plots use phase-summary rows only. For each standard measurement, the runner
-requests a boxplot and a histogram grouped by treatment profile and phase.
+saves a jittered dot plot grouped by treatment profile and phase. Points are
+individual records; colors separate FPS cohorts and a short horizontal line
+marks each cohort's median. `All FPS` aggregate rows are omitted when separate
+cohorts are available to avoid plotting the same records twice.
+
+The `phase_fps_comparisons.csv` file reports cohort sample sizes, medians,
+median difference, and a two-sided Mann-Whitney U test for each profile, phase,
+record type, vibration, and measurement where both cohorts are present. The
+test is run only when both cohorts have at least two observations.
 
 ### Device-Level Analysis
 
 Groups by `Treatment profile`, `Device number`, and `Phase`, again retaining
 separate statistics for phase-summary and cycle-detail records and for
-`All Vibrations` and individual vibrations.
+`All Vibrations` and individual vibrations. When valid FPS metadata is
+available, these groups are also split by `FPS Group`.
 
-It also creates a device-mean plot for each standard measurement, using the
-phase-summary, `All Vibrations` rows. Each point is a device's mean for a
-profile/phase; the plotted error bar uses that device group's standard
-deviation.
+It also creates a dot plot for each standard measurement, using each device's
+phase-summary mean. A median line summarizes devices within each
+profile/phase/FPS cohort. `device_level_fps_comparisons.csv` compares the
+per-device means across FPS cohorts with the same Mann-Whitney U procedure.
 
 ### Device-Variability Analysis
 
@@ -186,10 +208,20 @@ IQR, and CV%). Devices are weighted equally regardless of their event counts.
 The distributions of these values use population standard deviation
 (`ddof=0`). The resulting statistics and reference ranges are written to the
 device-variability files; statistic-specific rows use measurement names ending
-in `- SD`, `- Variance`, `- IQR`, or `- CV%`.
+in `- SD`, `- Variance`, `- IQR`, or `- CV%`. Statistics are kept separate by
+FPS cohort, with an `All FPS` aggregate.
 For plots, the runner selects phase-summary, `All Vibrations` device means,
-pivots them into one row per profile/device/phase, and saves boxplots and
-histograms grouped by profile and phase.
+pivots them into one row per profile/device/phase/FPS cohort, and saves
+jittered dot plots with a median line for each cohort. The
+`device_variability_fps_comparisons.csv` file reports Mann-Whitney U tests
+across per-device means and variability metrics.
+
+The FPS comparisons are unadjusted, exploratory, independent-sample tests.
+When the same device contributes data to both FPS cohorts, interpret the
+reported p-values with that repeated-device limitation in mind. Existing
+comparator reports continue to use the `All FPS` baseline by default;
+`get_range_row()` also accepts an explicit `fps_group` for callers that need
+one cohort's baseline.
 
 ## Statistics and reference ranges
 
@@ -250,15 +282,11 @@ images without opening plot windows. It creates output directories as needed,
 skips plots when there is no usable data, and returns the paths of images it
 saves. `_safe_name()` converts measurement labels into filename-safe strings.
 
-- `save_group_boxplots()` makes one boxplot per standard measurement, grouped
-  by the supplied columns. It displays means and omits groups with no valid
-  values for that measurement.
-- `save_group_histograms()` makes one histogram per standard measurement,
-  drawing each supplied group as a separate distribution. It adds a legend
-  when at most eight groups have data.
-- `save_device_mean_plots()` makes one plot per standard measurement. Points
-  are device means, error bars are device standard deviations, and the x-axis
-  identifies treatment profile, device, and phase.
+- `save_group_dotplots()` makes one jittered scatter plot per standard
+  measurement, separating FPS cohorts by color and marking each cohort median
+  with a horizontal line.
+- `save_device_mean_plots()` makes one dot plot per standard measurement using
+  individual device means and a median line per profile/phase/FPS cohort.
 
 The runner supplies analysis-specific directories and filename prefixes;
 the plot helpers do not decide what an analysis group means.
@@ -314,7 +342,10 @@ The resulting folder layout is:
 ├── Statisticsoutput/
 │   ├── phase_population_statistics.csv
 │   ├── device_level_statistics.csv
-│   └── device_variability_statistics.csv
+│   ├── device_variability_statistics.csv
+│   ├── phase_fps_comparisons.csv
+│   ├── device_level_fps_comparisons.csv
+│   └── device_variability_fps_comparisons.csv
 ├── Rangesoutput/
 │   ├── phase_population_ranges.csv
 │   ├── device_level_ranges.csv

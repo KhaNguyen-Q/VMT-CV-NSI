@@ -10,7 +10,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
 from analysis.loader import load_range_csvs
-from analysis.comparator import compare_observed_value
+from analysis.comparator import compare_observed_value, get_range_row
 from analysis.runner import (
     DEVICE_ANALYSIS,
     PHASE_ANALYSIS,
@@ -285,6 +285,121 @@ class RangeAnalysisTests(unittest.TestCase):
         self.assertTrue(result["plots"])
         self.assertTrue(master_exists)
         self.assertTrue(report_exists)
+
+    def test_all_analyses_compare_fps_groups_and_plot_device_values(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "fps-events.csv"
+            rows = []
+            for device, fps, amplitude in (
+                ("L1", "165", 1),
+                ("L2", "180 FPS", 2),
+                ("L3", "200", 3),
+                ("L4", "120", 4),
+                ("H1", "240 FPS", 11),
+                ("H2", "240", 12),
+                ("H3", "300", 13),
+                ("H4", "240", 14),
+            ):
+                rows.append(
+                    {
+                        **self._summary(device, 1, amplitude),
+                        "FPS": fps,
+                    }
+                )
+            self._write_csv(path, rows)
+            master, report = load_range_csvs([path])
+            output = Path(temp_dir) / "fps-analysis"
+            results = run_all_analyses(master, output, report)
+
+            with (
+                output
+                / "Statisticsoutput"
+                / "phase_population_statistics.csv"
+            ).open(newline="", encoding="utf-8") as handle:
+                phase_rows = list(csv.DictReader(handle))
+            with (
+                output
+                / "Statisticsoutput"
+                / "phase_fps_comparisons.csv"
+            ).open(newline="", encoding="utf-8") as handle:
+                phase_comparisons = list(csv.DictReader(handle))
+            with (
+                output
+                / "Statisticsoutput"
+                / "device_level_fps_comparisons.csv"
+            ).open(newline="", encoding="utf-8") as handle:
+                device_comparisons = list(csv.DictReader(handle))
+            with (
+                output
+                / "Statisticsoutput"
+                / "device_variability_fps_comparisons.csv"
+            ).open(newline="", encoding="utf-8") as handle:
+                variability_comparisons = list(csv.DictReader(handle))
+            plots_exist = all(Path(plot).is_file() for plot in results["plots"])
+            default_baseline = get_range_row(
+                results["comparator_config"],
+                "Profile A",
+                "phase_population",
+                "Amplitude (mm)",
+                phase="Phase 1",
+            )
+            high_fps_baseline = get_range_row(
+                results["comparator_config"],
+                "Profile A",
+                "phase_population",
+                "Amplitude (mm)",
+                phase="Phase 1",
+                fps_group=">200 FPS",
+            )
+
+        phase_groups = {
+            row["FPS Group"]: row
+            for row in phase_rows
+            if row["Measurement"] == "Amplitude (mm)"
+            and row["Record Type"] == "Phase Summary"
+            and row["Vibration"] == "All Vibrations"
+        }
+        self.assertEqual(phase_groups["<=200 FPS"]["n"], "4")
+        self.assertEqual(phase_groups[">200 FPS"]["n"], "4")
+        self.assertEqual(phase_groups["All FPS"]["n"], "8")
+        amplitude_comparisons = [
+            row
+            for row in phase_comparisons
+            if row["Measurement"] == "Amplitude (mm)"
+        ]
+        self.assertEqual(len(amplitude_comparisons), 2)
+        all_vibration_comparison = next(
+            row
+            for row in phase_comparisons
+            if row["Vibration"] == "All Vibrations"
+            and row["Measurement"] == "Amplitude (mm)"
+        )
+        self.assertEqual(all_vibration_comparison["n A"], "4")
+        self.assertEqual(all_vibration_comparison["n B"], "4")
+        self.assertEqual(all_vibration_comparison["status"], "Test completed")
+        self.assertLess(float(all_vibration_comparison["p-value"]), 0.05)
+        self.assertTrue(
+            any(
+                row["Vibration"] == "All Vibrations"
+                and row["Measurement"] == "Amplitude (mm)"
+                for row in device_comparisons
+            )
+        )
+        self.assertTrue(
+            any(
+                row["Vibration"] == "All Vibrations"
+                and row["Measurement"] == "Amplitude (mm)"
+                for row in variability_comparisons
+            )
+        )
+        self.assertTrue(plots_exist)
+        self.assertEqual(default_baseline["row"]["FPS Group"], "All FPS")
+        self.assertEqual(high_fps_baseline["row"]["FPS Group"], ">200 FPS")
+        self.assertTrue(
+            any("device_means_Amplitude" in Path(path).name
+                for path in results["analyses"][DEVICE_ANALYSIS]["plots"])
+        )
+        self.assertEqual(len(results["csv_files"]), 9)
 
     def test_profile_punctuation_variants_are_combined_in_all_analysis_outputs(self):
         canonical_profile = "C2-(Left, Middle, Right)"
@@ -641,7 +756,7 @@ class RangeAnalysisTests(unittest.TestCase):
             DEVICE_ANALYSIS,
             VARIABILITY_ANALYSIS,
         })
-        self.assertEqual(len(results["csv_files"]), 6)
+        self.assertEqual(len(results["csv_files"]), 9)
         self.assertTrue(report_exists)
         self.assertTrue(all(range_files_exist))
         self.assertTrue(all(mode_columns_exist))

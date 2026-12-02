@@ -151,11 +151,12 @@ From the comparison window, click **Analyze exported range CSVs…** to open the
 3. Choose an output folder and **Analysis folder name** (existing run folders are never overwritten).
 4. Keep **Register this run as an available baseline** checked (and optionally **Set as default baseline for this profile**) to save the run in `data/json/baseline_references.json` for report export.
 5. Click **Run all analyses** to run all three analyses together against one loaded master dataset:
-   - **Phase Analysis** — summarizes `Phase Summary` and `Cycle Detail` rows by `Treatment profile` and `Phase`.
-   - **Device-Level Analysis** — summarizes rows by `Treatment profile`, `Device number`, and `Phase`, plus device-mean error-bar plots.
-   - **Device-Variability Analysis** — summarizes the distribution of per-device means and within-device variability statistics (`SD`, `Variance`, `IQR`, `CV%`) with equal weight per device regardless of event count.
+   - **Phase Analysis** — summarizes `Phase Summary` and `Cycle Detail` rows by `Treatment profile`, `Phase`, and FPS cohort (`<=200 FPS` or `>200 FPS`).
+   - **Device-Level Analysis** — summarizes rows by `Treatment profile`, `Device number`, `Phase`, and FPS cohort.
+   - **Device-Variability Analysis** — summarizes the distribution of per-device means and within-device variability statistics (`SD`, `Variance`, `IQR`, `CV%`) by FPS cohort, with equal weight per device regardless of event count.
+   - All analyses retain an `All FPS` aggregate. Dot plots show individual observations and a median line per FPS cohort; separate FPS-comparison tables report two-sided Mann-Whitney U tests when both cohorts have at least two observations.
 
-Each statistics table includes `All Vibrations` aggregates plus per-`Vibration` breakdowns, descriptive statistics (`n`, mean, std, median, mode, min, max, `p05`, `p95`, `q25`, `q75`, IQR, variance, `cv_pct`), and matching reference boundary tables (`p05/p95`, `2sd`, `3sd`, `iqr`).
+Each statistics table includes `All Vibrations` aggregates plus per-`Vibration` breakdowns, `All FPS` aggregates plus per-`FPS Group` results, descriptive statistics (`n`, mean, std, median, mode, min, max, `p05`, `p95`, `q25`, `q75`, IQR, variance, `cv_pct`), and matching reference boundary tables (`p05/p95`, `2sd`, `3sd`, `iqr`). Comparator reports continue to use the `All FPS` baseline by default.
 
 Output folder layout:
 
@@ -167,7 +168,10 @@ Output folder layout:
 ├── Statisticsoutput/
 │   ├── phase_population_statistics.csv
 │   ├── device_level_statistics.csv
-│   └── device_variability_statistics.csv
+│   ├── device_variability_statistics.csv
+│   ├── phase_fps_comparisons.csv
+│   ├── device_level_fps_comparisons.csv
+│   └── device_variability_fps_comparisons.csv
 ├── Rangesoutput/
 │   ├── phase_population_ranges.csv
 │   ├── device_level_ranges.csv

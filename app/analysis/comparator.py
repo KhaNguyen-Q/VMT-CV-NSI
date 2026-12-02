@@ -109,7 +109,7 @@ def resolve_range_paths(config_path, profile_config):
 
 def get_range_row(config_path, treatment_profile, analysis, measurement, phase=None,
                   record_type="Phase Summary", vibration="All Vibrations",
-                  range_selection_method=None, device_number=None):
+                  range_selection_method=None, device_number=None, fps_group=None):
     """Return one baseline range row and its selected lower/upper bounds."""
     loaded, profile = get_profile_config(config_path, treatment_profile)
     if not profile.get("enabled_analyses", {}).get(analysis, False):
@@ -166,6 +166,12 @@ def get_range_row(config_path, treatment_profile, analysis, measurement, phase=N
         matching["Vibration"].astype(str).str.strip().str.casefold()
         == vibration.strip().casefold()
     ]
+    if "FPS Group" in matching.columns:
+        selected_fps_group = fps_group or "All FPS"
+        matching = matching[
+            matching["FPS Group"].astype(str).str.strip().str.casefold()
+            == selected_fps_group.strip().casefold()
+        ]
     if matching.empty:
         raise ValueError(
             f"No baseline range found for {measurement}, {phase or 'all phases'}, "
@@ -243,7 +249,7 @@ def _validated_comparison_settings(config):
 def compare_observed_value(config_path, treatment_profile, analysis, measurement,
                            observed_value, phase=None, record_type="Phase Summary",
                            vibration="All Vibrations", range_selection_method=None,
-                           device_number=None):
+                           device_number=None, fps_group=None):
     """Score one observed numeric value against its baseline distribution."""
     observed = pd.to_numeric(pd.Series([observed_value]), errors="coerce").iloc[0]
     loaded, _profile = get_profile_config(config_path, treatment_profile)
@@ -261,6 +267,7 @@ def compare_observed_value(config_path, treatment_profile, analysis, measurement
         vibration=vibration,
         range_selection_method=range_selection_method,
         device_number=device_number,
+        fps_group=fps_group,
     )
     row = baseline["row"]
     if not math.isfinite(float(observed)):

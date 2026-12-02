@@ -2,14 +2,17 @@
 
 import os
 
+import numpy as np
 import pandas as pd
+from scipy.stats import mannwhitneyu
 
 from analysis.comparator_config import generate_comparator_config
 from analysis.loader import CYCLE_DETAIL_NUMERIC_COLUMNS, NUMERIC_COLUMNS
 from analysis.plots import (
+    ALL_FPS,
+    FPS_GROUP_COLUMN,
     save_device_mean_plots,
-    save_group_boxplots,
-    save_group_histograms,
+    save_group_dotplots,
 )
 from analysis.statistics import (
     save_ranges,
@@ -24,6 +27,9 @@ DEVICE_ANALYSIS = "Device-Level Analysis"
 VARIABILITY_ANALYSIS = "Device-Variability Analysis"
 ANALYSES = (PHASE_ANALYSIS, DEVICE_ANALYSIS, VARIABILITY_ANALYSIS)
 ALL_VIBRATIONS = "All Vibrations"
+FPS_LOW_GROUP = "<=200 FPS"
+FPS_HIGH_GROUP = ">200 FPS"
+UNKNOWN_FPS = "Unknown FPS"
 STATISTICS_DIRECTORY = "Statisticsoutput"
 RANGES_DIRECTORY = "Rangesoutput"
 INPUT_DIRECTORY = "Input_files"
@@ -36,8 +42,23 @@ def _analysis_rows(master_df):
         data["Record Type"] = "Phase Summary"
     if "Vibration" not in data:
         data["Vibration"] = ALL_VIBRATIONS
+    if "FPS" not in data:
+        data["FPS"] = ""
     if not data["Record Type"].astype(str).str.casefold().eq("phase summary").any():
         raise ValueError("The master dataset contains no Phase Summary rows.")
+    fps_values = pd.to_numeric(
+        data["FPS"]
+        .astype(str)
+        .str.strip()
+        .str.replace(r"\s*fps\s*$", "", case=False, regex=True),
+        errors="coerce",
+    )
+    valid_fps = fps_values.notna() & fps_values.gt(0) & np.isfinite(fps_values)
+    data[FPS_GROUP_COLUMN] = ALL_FPS
+    if valid_fps.any():
+        data.loc[~valid_fps, FPS_GROUP_COLUMN] = UNKNOWN_FPS
+        data.loc[valid_fps & fps_values.le(200), FPS_GROUP_COLUMN] = FPS_LOW_GROUP
+        data.loc[valid_fps & fps_values.gt(200), FPS_GROUP_COLUMN] = FPS_HIGH_GROUP
     for column in CYCLE_DETAIL_NUMERIC_COLUMNS:
         if column not in data:
             data[column] = float("nan")
@@ -66,22 +87,188 @@ def _summarize_records_by_vibration(data, group_columns):
             if record_type == "Phase Summary"
             else CYCLE_DETAIL_NUMERIC_COLUMNS
         )
-        all_vibration_summary = summarize_groups(
-            records, group_columns, measurement_columns=measurements
-        )
-        all_vibration_summary["Vibration"] = ALL_VIBRATIONS
-        all_vibration_summary["Record Type"] = record_type
-        outputs.append(all_vibration_summary)
-
-        vibration_summary = summarize_groups(
-            records,
-            (*group_columns, "Vibration"),
-            measurement_columns=measurements,
-        )
-        vibration_summary["Record Type"] = record_type
-        outputs.append(vibration_summary)
+        groupings = [
+            (group_columns, ALL_VIBRATIONS),
+            ((*group_columns, "Vibration"), None),
+        ]
+        if records[FPS_GROUP_COLUMN].ne(ALL_FPS).any():
+            groupings.extend(
+                [
+                    ((*group_columns, FPS_GROUP_COLUMN), ALL_VIBRATIONS),
+                    (
+                        (*group_columns, "Vibration", FPS_GROUP_COLUMN),
+                        None,
+                    ),
+                ]
+            )
+        for dimensions, vibration in groupings:
+            summary = summarize_groups(
+                records, dimensions, measurement_columns=measurements
+            )
+            if vibration is not None:
+                summary["Vibration"] = vibration
+            if FPS_GROUP_COLUMN not in summary:
+                summary[FPS_GROUP_COLUMN] = ALL_FPS
+            summary["Record Type"] = record_type
+            outputs.append(summary)
 
     return pd.concat(outputs, ignore_index=True)
+
+
+_FPS_COMPARISON_COLUMNS = (
+    "Analysis",
+    "Treatment profile",
+    "Phase",
+    "Record Type",
+    "Vibration",
+    "Measurement",
+    "FPS group A",
+    "FPS group B",
+    "n A",
+    "n B",
+    "median A",
+    "median B",
+    "median difference (B - A)",
+    "test",
+    "test statistic",
+    "p-value",
+    "status",
+)
+
+
+def _fps_comparisons(observations, grouping_columns, analysis):
+    rows = []
+    comparison_columns = [
+        column for column in grouping_columns if column in observations.columns
+    ]
+    if observations.empty or FPS_GROUP_COLUMN not in observations:
+        return pd.DataFrame(columns=_FPS_COMPARISON_COLUMNS)
+
+    for keys, group in observations.groupby(
+        [*comparison_columns, "Measurement"],
+        dropna=False,
+        sort=True,
+    ):
+        if not isinstance(keys, tuple):
+            keys = (keys,)
+        identity = dict(zip((*comparison_columns, "Measurement"), keys))
+        low_values = pd.to_numeric(
+            group.loc[group[FPS_GROUP_COLUMN] == FPS_LOW_GROUP, "Value"],
+            errors="coerce",
+        ).dropna().to_numpy(dtype=float)
+        high_values = pd.to_numeric(
+            group.loc[group[FPS_GROUP_COLUMN] == FPS_HIGH_GROUP, "Value"],
+            errors="coerce",
+        ).dropna().to_numpy(dtype=float)
+        if not len(low_values) or not len(high_values):
+            continue
+
+        row = {
+            "Analysis": analysis,
+            **identity,
+            "FPS group A": FPS_LOW_GROUP,
+            "FPS group B": FPS_HIGH_GROUP,
+            "n A": len(low_values),
+            "n B": len(high_values),
+            "median A": float(pd.Series(low_values).median()),
+            "median B": float(pd.Series(high_values).median()),
+            "median difference (B - A)": float(
+                pd.Series(high_values).median()
+                - pd.Series(low_values).median()
+            ),
+            "test": "Mann-Whitney U",
+            "test statistic": float("nan"),
+            "p-value": float("nan"),
+            "status": "Insufficient sample size",
+        }
+        if len(low_values) >= 2 and len(high_values) >= 2:
+            result = mannwhitneyu(
+                low_values, high_values, alternative="two-sided", method="auto"
+            )
+            row["test statistic"] = float(result.statistic)
+            row["p-value"] = float(result.pvalue)
+            row["status"] = "Test completed"
+        rows.append(row)
+    return pd.DataFrame(rows, columns=_FPS_COMPARISON_COLUMNS)
+
+
+def _phase_fps_observations(data):
+    observation_frames = []
+    for record_type, measurements in (
+        ("Phase Summary", NUMERIC_COLUMNS),
+        ("Cycle Detail", CYCLE_DETAIL_NUMERIC_COLUMNS),
+    ):
+        records = data[
+            data["Record Type"].astype(str).str.casefold()
+            == record_type.casefold()
+        ]
+        if records.empty:
+            continue
+        vibration_groups = [records]
+        all_vibrations = records.copy()
+        all_vibrations["Vibration"] = ALL_VIBRATIONS
+        vibration_groups.append(all_vibrations)
+        for vibration_records in vibration_groups:
+            observation_frames.append(
+                vibration_records.melt(
+                    id_vars=[
+                        "Treatment profile",
+                        "Phase",
+                        "Record Type",
+                        "Vibration",
+                        FPS_GROUP_COLUMN,
+                    ],
+                    value_vars=measurements,
+                    var_name="Measurement",
+                    value_name="Value",
+                )
+            )
+    if not observation_frames:
+        return pd.DataFrame()
+    return pd.concat(observation_frames, ignore_index=True)
+
+
+def _device_fps_observations(device_summary):
+    observations = device_summary.copy()
+    observations["Value"] = observations["mean"]
+    return observations
+
+
+def _variability_fps_observations(device_summary):
+    rows = []
+    statistic_labels = (
+        ("std", "SD"),
+        ("variance", "Variance"),
+        ("iqr", "IQR"),
+        ("cv_pct", "CV%"),
+    )
+    for _, row in device_summary.iterrows():
+        for statistic, label in (("mean", None), *statistic_labels):
+            rows.append(
+                {
+                    "Treatment profile": row["Treatment profile"],
+                    "Phase": row["Phase"],
+                    "Record Type": row["Record Type"],
+                    "Vibration": row["Vibration"],
+                    FPS_GROUP_COLUMN: row[FPS_GROUP_COLUMN],
+                    "Measurement": (
+                        row["Measurement"]
+                        if label is None
+                        else f'{row["Measurement"]} - {label}'
+                    ),
+                    "Value": row[statistic],
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def _save_fps_comparison(
+    observations, grouping_columns, analysis, statistics_dir, filename
+):
+    comparisons = _fps_comparisons(observations, grouping_columns, analysis)
+    path = os.path.join(statistics_dir, filename)
+    save_statistics(comparisons, path)
+    return path
 
 
 def _plots_directory(output_dir, analysis, visualization_root=None):
@@ -99,15 +286,19 @@ def _run_device_analysis_outputs(
     path = os.path.join(statistics_dir, "device_level_statistics.csv")
     save_statistics(summary, path)
     outputs["csv_files"].append(path)
+    comparison_path = _save_fps_comparison(
+        _device_fps_observations(summary),
+        ("Treatment profile", "Phase", "Record Type", "Vibration"),
+        DEVICE_ANALYSIS,
+        statistics_dir,
+        "device_level_fps_comparisons.csv",
+    )
+    outputs["csv_files"].append(comparison_path)
     ranges_path = os.path.join(ranges_dir, "device_level_ranges.csv")
     save_ranges(summary, ranges_path)
     outputs["csv_files"].append(ranges_path)
-    plot_summary = summary[
-        (summary["Record Type"] == "Phase Summary")
-        & (summary["Vibration"] == ALL_VIBRATIONS)
-    ]
     outputs["plots"] = save_device_mean_plots(
-        plot_summary,
+        summary,
         _plots_directory(output_dir, DEVICE_ANALYSIS, visualization_root),
     )
     return outputs
@@ -124,6 +315,7 @@ def _run_variability_analysis_outputs(
             "Vibration",
             "Record Type",
             "Phase",
+            FPS_GROUP_COLUMN,
             "Measurement",
         ],
         dropna=False,
@@ -135,7 +327,8 @@ def _run_variability_analysis_outputs(
                 "Vibration": keys[1],
                 "Record Type": keys[2],
                 "Phase": keys[3],
-                "Measurement": keys[4],
+                FPS_GROUP_COLUMN: keys[4],
+                "Measurement": keys[5],
                 **summarize_values(group["mean"], population=True),
             }
         )
@@ -151,7 +344,8 @@ def _run_variability_analysis_outputs(
                     "Vibration": keys[1],
                     "Record Type": keys[2],
                     "Phase": keys[3],
-                    "Measurement": f"{keys[4]} - {statistic_label}",
+                    FPS_GROUP_COLUMN: keys[4],
+                    "Measurement": f"{keys[5]} - {statistic_label}",
                     **summarize_values(
                         group[statistic], population=True
                     ),
@@ -162,15 +356,29 @@ def _run_variability_analysis_outputs(
         statistics_dir, "device_variability_statistics.csv"
     )
     save_statistics(variability, variability_path)
+    comparison_path = _save_fps_comparison(
+        _variability_fps_observations(device_summary),
+        ("Treatment profile", "Phase", "Record Type", "Vibration"),
+        VARIABILITY_ANALYSIS,
+        statistics_dir,
+        "device_variability_fps_comparisons.csv",
+    )
     ranges_path = os.path.join(ranges_dir, "device_variability_ranges.csv")
     save_ranges(variability, ranges_path)
-    outputs["csv_files"].extend([variability_path, ranges_path])
+    outputs["csv_files"].extend(
+        [variability_path, comparison_path, ranges_path]
+    )
     plot_summary = device_summary[
         (device_summary["Record Type"] == "Phase Summary")
         & (device_summary["Vibration"] == ALL_VIBRATIONS)
     ]
     plot_data = plot_summary.pivot_table(
-        index=["Treatment profile", "Device number", "Phase"],
+        index=[
+            "Treatment profile",
+            "Device number",
+            "Phase",
+            FPS_GROUP_COLUMN,
+        ],
         columns="Measurement",
         values="mean",
         aggfunc="first",
@@ -179,19 +387,11 @@ def _run_variability_analysis_outputs(
     plots_dir = _plots_directory(
         output_dir, VARIABILITY_ANALYSIS, visualization_root
     )
-    outputs["plots"] = save_group_boxplots(
+    outputs["plots"] = save_group_dotplots(
         plot_data,
         ("Treatment profile", "Phase"),
         plots_dir,
         "device_variability",
-    )
-    outputs["plots"].extend(
-        save_group_histograms(
-            plot_data,
-            ("Treatment profile", "Phase"),
-            plots_dir,
-            "device_variability_distribution",
-        )
     )
     return outputs
 
@@ -224,20 +424,20 @@ def _run_analysis_outputs(
         plots_dir = _plots_directory(
             output_dir, PHASE_ANALYSIS, visualization_root
         )
-        outputs["plots"] = save_group_boxplots(
+        outputs["plots"] = save_group_dotplots(
             summaries,
             ("Treatment profile", "Phase"),
             plots_dir,
             "phase_population",
         )
-        outputs["plots"].extend(
-            save_group_histograms(
-                summaries,
-                ("Treatment profile", "Phase"),
-                plots_dir,
-                "phase_distribution",
-            )
+        comparison_path = _save_fps_comparison(
+            _phase_fps_observations(data),
+            ("Treatment profile", "Phase", "Record Type", "Vibration"),
+            PHASE_ANALYSIS,
+            statistics_dir,
+            "phase_fps_comparisons.csv",
         )
+        outputs["csv_files"].append(comparison_path)
     elif analysis == DEVICE_ANALYSIS:
         if device_summary is None:
             device_summary = _summarize_records_by_vibration(

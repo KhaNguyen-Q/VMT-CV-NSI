@@ -70,20 +70,42 @@ def ranges_for_phase(ranges, selected_phase):
 
 
 def _baseline_position_mm(series, time_s):
-    times = series["time_s"]
-    mm = series["mm"]
-    mm_mask = np.isfinite(times) & np.isfinite(mm)
-    if np.any(mm_mask):
-        return float(np.interp(time_s, times[mm_mask], mm[mm_mask]))
-
-    px = series["px"]
-    px_mask = np.isfinite(times) & np.isfinite(px)
-    if np.any(px_mask):
-        return float(np.interp(time_s, times[px_mask], px[px_mask]) * _PX_TO_MM)
+    times, positions = _position_series_mm(series)
+    if times.size:
+        return float(np.interp(time_s, times, positions))
     return None
 
 
-def _range_cycle_records(extrema, start_s, end_s, baseline):
+def _position_series_mm(series):
+    times = np.asarray(series["time_s"], dtype=float)
+    mm = np.asarray(series["mm"], dtype=float)
+    mm_mask = np.isfinite(times) & np.isfinite(mm)
+    if np.any(mm_mask):
+        return times[mm_mask], mm[mm_mask]
+
+    px = np.asarray(series["px"], dtype=float)
+    px_mask = np.isfinite(times) & np.isfinite(px)
+    if np.any(px_mask):
+        return times[px_mask], px[px_mask] * _PX_TO_MM
+    return np.asarray([], dtype=float), np.asarray([], dtype=float)
+
+
+def _phase_mean_position_mm(series, start_s, end_s):
+    times, positions = _position_series_mm(series)
+    in_phase = (times >= start_s) & (times <= end_s)
+    if not np.any(in_phase):
+        return None
+    return float(np.mean(positions[in_phase]))
+
+
+def _phase_relative_position_mm(series, time_s, phase_mean_mm):
+    position = _baseline_position_mm(series, time_s)
+    if position is None or phase_mean_mm is None:
+        return None
+    return position - phase_mean_mm
+
+
+def _range_cycle_records(extrema, start_s, end_s, baseline, phase_mean_mm):
     range_extrema = [
         row
         for row in extrema
@@ -92,6 +114,12 @@ def _range_cycle_records(extrema, start_s, end_s, baseline):
     ]
     tops = [row for row in range_extrema if row["label"] == "top"]
     bottoms = [row for row in range_extrema if row["label"] == "bottom"]
+    expected_count = tagged_cycle_count(extrema, start_s, end_s)
+    if expected_count and phase_mean_mm is None:
+        raise ValueError(
+            "Cannot center peak measurements because the selected phase "
+            "contains no valid position samples."
+        )
     cycles = []
     for start, end in zip(tops, tops[1:]):
         period = end["time_s"] - start["time_s"]
@@ -105,13 +133,16 @@ def _range_cycle_records(extrema, start_s, end_s, baseline):
         if not cycle_bottoms:
             continue
 
-        high_peak = _baseline_position_mm(baseline, start["time_s"])
-        low_candidates = [
-            value
-            for row in cycle_bottoms
-            if (value := _baseline_position_mm(baseline, row["time_s"]))
-            is not None
-        ]
+        high_peak = _phase_relative_position_mm(
+            baseline, start["time_s"], phase_mean_mm
+        )
+        low_candidates = []
+        for row in cycle_bottoms:
+            position = _phase_relative_position_mm(
+                baseline, row["time_s"], phase_mean_mm
+            )
+            if position is not None:
+                low_candidates.append(position)
         low_peak = min(low_candidates) if low_candidates else None
         peak_to_peak = (
             high_peak - low_peak
@@ -132,21 +163,24 @@ def _range_cycle_records(extrema, start_s, end_s, baseline):
             }
         )
 
-    expected_count = tagged_cycle_count(extrema, start_s, end_s)
     cycle_starts = {cycle["start_s"] for cycle in cycles}
     for start in tops:
         if len(cycles) >= expected_count:
             break
         if start["time_s"] in cycle_starts or start["time_s"] >= end_s:
             continue
-        high_peak = _baseline_position_mm(baseline, start["time_s"])
-        low_candidates = [
-            value
-            for row in bottoms
-            if start["time_s"] <= row["time_s"] <= end_s
-            if (value := _baseline_position_mm(baseline, row["time_s"]))
-            is not None
-        ]
+        high_peak = _phase_relative_position_mm(
+            baseline, start["time_s"], phase_mean_mm
+        )
+        low_candidates = []
+        for row in bottoms:
+            if not start["time_s"] <= row["time_s"] <= end_s:
+                continue
+            position = _phase_relative_position_mm(
+                baseline, row["time_s"], phase_mean_mm
+            )
+            if position is not None:
+                low_candidates.append(position)
         low_peak = min(low_candidates) if low_candidates else None
         peak_to_peak = (
             high_peak - low_peak
@@ -228,8 +262,15 @@ def write_range_export_csv(path, ranges, extrema, baseline, metadata):
         writer = csv.writer(handle)
         writer.writerow(RANGE_EXPORT_COLUMNS)
         for phase, vibration in zip(ranges, _vibration_numbers(ranges)):
+            phase_mean_mm = _phase_mean_position_mm(
+                baseline, phase["start_s"], phase["end_s"]
+            )
             cycles = _range_cycle_records(
-                extrema, phase["start_s"], phase["end_s"], baseline
+                extrema,
+                phase["start_s"],
+                phase["end_s"],
+                baseline,
+                phase_mean_mm,
             )
             total_cycles += len(cycles)
             vibration_name = f"Vibration {vibration}"
