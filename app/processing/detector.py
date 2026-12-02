@@ -1,3 +1,49 @@
+"""
+Tip tracking (mask, contours, moment centroid, LK fallback) — SONIK QA Vision Tool
+
+Behaviour:
+    Picks out the tip by colour (red/blue HSV) or brightness (black), finds
+    its centre to sub-pixel precision, and follows it briefly with optical
+    flow if the mask drops out.
+Implementation:
+    ImageProcessor.get_color_mask: cv2.GaussianBlur(frame, (5, 5), 0) ->
+        cv2.cvtColor(COLOR_BGR2HSV) -> cv2.inRange per band (red = H 0..10
+        OR 170..179, blue = H 95..130, black = V <= 70) -> cv2.bitwise_or ->
+        cv2.morphologyEx(MORPH_OPEN, 3x3, 1 iter) + (MORPH_CLOSE, 3x3, 2 iter).
+    ImageProcessor.get_contours: cvzone.findContours (cv2.findContours
+        RETR_EXTERNAL + contourArea + boundingRect) -> keep min_area..max_area
+        -> _pick_tip_contour (largest blob; within 120 px of last centre if
+        tracking) -> _subpixel_from_contour.
+    subpixel_centroid_from_mask: cv2.moments(mask_roi, binaryImage=True).
+    _lk_fallback: cv2.calcOpticalFlowPyrLK(winSize=(21, 21), maxLevel=2,
+        criteria=(EPS|COUNT, 30, 0.01)); track dropped after > 15 LK frames.
+    Config: DEFAULT_TIP_HSV dict (mode, red/blue/black bounds, min/max_area),
+        persisted in data/json/hsv.json via normalize_tip_hsv().
+Math:
+    Gaussian sigma (ksize 5, sigmaX=0) = 0.3*((k-1)/2 - 1) + 0.8 = 1.1 px
+    M(x,y) = 255 if lower <= HSV(x,y) <= upper (all channels) else 0
+    open = (M erode B) dilate B ; close = (M dilate B) erode B
+    contour area A = 0.5*|sum(x_i*y_{i+1} - x_{i+1}*y_i)|   (shoelace)
+    M_pq = sum_x sum_y x^p y^q I(x,y), I in {0,1}
+    centroid: x_bar = M10/M00, y_bar = M01/M00
+    LK: [sum Ix^2, sum IxIy; sum IxIy, sum Iy^2] [u v]' = -[sum IxIt; sum IyIt]
+References:
+    - OpenCV HSV / colour spaces: https://docs.opencv.org/4.x/df/d9d/tutorial_py_colorspaces.html
+    - OpenCV inRange: https://docs.opencv.org/4.x/da/d97/tutorial_threshold_inRange.html
+    - OpenCV morphology: https://docs.opencv.org/4.x/d9/d61/tutorial_py_morphological_ops.html
+    - OpenCV contours: https://docs.opencv.org/4.x/d4/d73/tutorial_py_contours_begin.html
+    - Image moment: https://en.wikipedia.org/wiki/Image_moment
+    - cv::Moments: https://docs.opencv.org/4.x/d8/d23/classcv_1_1Moments.html
+    - Hu 1962, moment invariants: https://doi.org/10.1109/TIT.1962.1057692
+    - OpenCV optical flow: https://docs.opencv.org/4.x/d4/dee/tutorial_optical_flow.html
+    - Lucas-Kanade method: https://en.wikipedia.org/wiki/Lucas%E2%80%93Kanade_method
+Notes:
+    Moments are taken on the whole padded bbox of the chosen contour, so other
+    mask pixels inside that box also count. Binary moments ignore intensity.
+    get_edges (Canny 50/150) and HoughCircles masks are legacy options.
+See: docs/SONIK QA Vision tool -codebase.md §3
+"""
+
 import cv2
 import cvzone
 import numpy as np

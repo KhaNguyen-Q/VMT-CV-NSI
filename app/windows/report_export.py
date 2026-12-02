@@ -1,4 +1,29 @@
-"""Export comparison reports from the CompareWindow data and controls."""
+"""Export comparison reports from the CompareWindow data and controls.
+
+Reporting: comparison report builder — SONIK QA Vision Tool
+
+Behaviour:
+    Builds the comparison report: cycle-count checks, amplitude statistics,
+    waveform correlation, figures, and Word/CSV/JSON output.
+Implementation:
+    _peak_to_peak_stats (drops amplitudes < 0.5 * leave-one-out median,
+    sd ddof=1); _cycle_period_stats; _evaluate_cycle_checks;
+    _aligned_phase_samples (np.interp); _pearson_correlation (np.corrcoef);
+    _weighted_correlation (phase weights P1 3.0, P2 2.0, P3 0.0);
+    _boxplot_inliers / _boxplot_outlier_count; figures via matplotlib
+    FigureCanvasAgg into BytesIO; output via NSIReportformat.save_reports.
+Math:
+    Phase 1: REVIEW if |n_obs - n_exp| >= 2 else PASS
+    Phase 2: FAIL if |dn| >= 20 ; REVIEW if |dn|/mean >= 20% ; else PASS
+    r = cov(a, b) / (sd_a * sd_b) ; z_p = artanh(r_p)
+    r_comb = tanh(sum(w_p*z_p) / sum(w_p))
+    Tukey fences: Q1 - 1.5*IQR, Q3 + 1.5*IQR
+References:
+    - Pearson correlation: https://en.wikipedia.org/wiki/Pearson_correlation_coefficient
+    - Fisher transformation: https://en.wikipedia.org/wiki/Fisher_transformation
+    - Outlier (Tukey's fences): https://en.wikipedia.org/wiki/Outlier
+See: docs/SONIK QA Vision tool -codebase.md §12
+"""
 
 import csv
 import json

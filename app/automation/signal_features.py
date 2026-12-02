@@ -1,4 +1,41 @@
-"""Signal preparation and cycle/noise feature extraction for phase detection."""
+"""Signal preparation and cycle/noise feature extraction for phase detection.
+
+Phase-detection preparation: noise, cycles, quiet/energy intervals — SONIK QA Vision Tool
+
+Behaviour:
+    Estimates the recording's own noise floor, splits the signal into
+    peak-to-peak cycles with frequency/amplitude/energy/regularity, and finds
+    quiet stretches and energy drops.
+Implementation:
+    Frozen dataclasses NoiseProfile, CycleFeature, QuietInterval.
+    prepare_signal: finite, stable argsort, duplicate times averaged
+        (np.unique + np.bincount).
+    estimate_noise_profile: 0.5 s windows, step W/4; median rms/std/ptp of
+        the 20% lowest-std windows.
+    extract_cycles: scipy.signal.savgol_filter(window>=5, polyorder=2) then
+        scipy.signal.find_peaks(prominence=max(1.5*sd_noise, 0.005*span),
+        distance=round(0.02 s/dt)); one cycle = top to next top.
+    find_quiet_intervals (h = 1.5, 0.25 s windows);
+    find_energy_decay_interval (0.3 s windows, decay_ratio 0.2).
+Math:
+    f_k = 1/T_k ; A_k = ptp over cycle (peak-to-peak, called "amplitude")
+    periodicity rho_k = mean_{j=1..3} max(0, s_k . s_{k-j})
+        (s = 32-pt, zero-mean, unit-norm cycle shape: cosine similarity)
+    quiet: rms_w <= h*rms_noise AND ptp_w <= h*ptp_noise
+    decay: rms_w <= max(1.1*rms_noise, 0.2*E_ref), E_ref = max rms in
+        [t2, t2 + 1 s], windows starting >= t2 + 0.3 s
+References:
+    - scipy savgol_filter: https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.savgol_filter.html
+    - Savitzky & Golay 1964: https://doi.org/10.1021/ac60214a047
+    - scipy find_peaks: https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.find_peaks.html
+    - Cosine similarity: https://en.wikipedia.org/wiki/Cosine_similarity
+    - Schmitt trigger (hysteresis): https://en.wikipedia.org/wiki/Schmitt_trigger
+Notes:
+    rms (mean-removed) equals np.std(ddof=0), so the two fields are equal.
+    With distance 0.02 s the max resolvable cycle frequency is ~48 Hz at
+    240 FPS (derived); Phase 2 (~70 Hz) cycle frequencies read low here.
+See: docs/SONIK QA Vision tool -codebase.md §6.1-6.4
+"""
 
 from dataclasses import dataclass
 

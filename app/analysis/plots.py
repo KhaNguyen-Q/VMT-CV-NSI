@@ -1,4 +1,16 @@
-"""Save dot plots for statistical analysis outputs."""
+"""Save dot plots for statistical analysis outputs.
+
+Population statistics: plots — SONIK QA Vision Tool
+
+Behaviour:
+    Jittered dot plots of individual measurements and device means, with a
+    median line per group and points coloured by FPS group.
+Implementation:
+    save_group_dotplots, save_device_mean_plots (both via _save_dotplot:
+    axis.scatter with seeded jitter, axis.hlines at the median);
+    matplotlib.pyplot.
+See: docs/SONIK QA Vision tool -codebase.md §11
+"""
 
 import os
 import re

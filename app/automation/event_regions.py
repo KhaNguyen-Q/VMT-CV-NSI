@@ -1,4 +1,26 @@
-"""Whole-recording scan for candidate vibration regions."""
+"""Whole-recording scan for candidate vibration regions.
+
+Candidate vibration regions — SONIK QA Vision Tool
+
+Behaviour:
+    Scans the whole recording for windows that stand out from the noise and
+    groups them into candidate regions, one per vibration.
+Implementation:
+    detect_candidate_regions(times, positions, cycles, noise, *,
+        window_seconds, merge_gap_seconds, minimum_cycle_snr) ->
+        list[CandidateRegion] (frozen dataclass). rolling_window_statistics,
+        np.searchsorted to map cycles to windows; active windows with gaps
+        <= merge_gap (0.5 s) are merged; first region starts at the first
+        strong-onset window (>= 10% of max rms ratio).
+Math:
+    s_c = 0.5 * min_snr
+    energy evidence: rms_w/rms_n >= max(1.5, 1 + 0.5*s_c) AND ptp_w/ptp_n >= 1.5
+    oscillation evidence: mean(A/ptp_n) >= max(s_c, 1) AND mean rho >= 0.05
+References:
+    - Signal-to-noise ratio: https://en.wikipedia.org/wiki/Signal-to-noise_ratio
+    - Root mean square: https://en.wikipedia.org/wiki/Root_mean_square
+See: docs/SONIK QA Vision tool -codebase.md §6.5
+"""
 
 from dataclasses import dataclass
 

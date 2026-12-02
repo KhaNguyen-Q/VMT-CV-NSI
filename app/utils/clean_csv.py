@@ -1,3 +1,25 @@
+"""
+Oscilloscope CSV cleaner — SONIK QA Vision Tool
+
+Behaviour:
+    Cleans and plots raw oscilloscope exports for the validation work.
+Implementation:
+    clean_csv: chardet.detect (first 50 KB) -> pd.read_csv(usecols=[0, 1],
+    names=["Second", "Volt"], dtype=str) -> pd.to_numeric(errors="coerce")
+    -> console input() for volt/time bounds -> sort/dedupe ->
+    remove_voltage_outliers (jump_mask dv_max=0.75 V, then hampel_mask,
+    window 101). Plot_csv(QWidget) pyqtgraph viewer.
+Math:
+    jump: |v_i - v_(i-1)| <= 0.75 V
+    Hampel: keep if |v - rolling_median| <= n * 1.4826 * MAD (or MAD == 0)
+References:
+    - Median absolute deviation: https://en.wikipedia.org/wiki/Median_absolute_deviation
+Notes:
+    clean_csv passes hampel n_sigmas=3.0 (remove_voltage_outliers default 4.0).
+    Works in volts; the 15 mm / 5.97 V potentiometer scale is not applied here.
+See: docs/SONIK QA Vision tool -codebase.md §14
+"""
+
 import os
 import sys
 import numpy as np

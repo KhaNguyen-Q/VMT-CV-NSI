@@ -1,4 +1,17 @@
-"""Command-line orchestration for appending an exported report to SharePoint."""
+"""Command-line orchestration for appending an exported report to SharePoint.
+
+SharePoint upload: CLI — SONIK QA Vision Tool
+
+Behaviour:
+    `python app/app.py --upload-report <report.json>` entry point.
+Implementation:
+    upload_report: load config + mapping -> build_graph_payload ->
+    GraphAuthenticator.get_access_token -> append_rows. Not yet configured
+    for NSI; everything else in the app works offline.
+References:
+    - Graph: add table rows: https://learn.microsoft.com/en-us/graph/api/table-post-rows
+See: docs/SONIK QA Vision tool -codebase.md §13
+"""
 
 import argparse
 import json

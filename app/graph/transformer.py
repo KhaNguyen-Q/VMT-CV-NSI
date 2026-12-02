@@ -1,4 +1,14 @@
-"""Map exported report rows to the configured Excel table schema."""
+"""Map exported report rows to the configured Excel table schema.
+
+SharePoint upload: column mapping — SONIK QA Vision Tool
+
+Behaviour:
+    Maps exported report rows to the configured Excel table columns.
+Implementation:
+    build_graph_payload(report, mapping) -> {"values": [[...], ...]};
+    _cast_value per mapped type (see mapping.example.json).
+See: docs/SONIK QA Vision tool -codebase.md §13
+"""
 
 import math
 

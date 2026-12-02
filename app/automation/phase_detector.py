@@ -1,4 +1,34 @@
-"""Public automatic phase-detection entry point."""
+"""Public automatic phase-detection entry point.
+
+Auto Detect entry point (FSM / Signals + auto-refinement) — SONIK QA Vision Tool
+
+Behaviour:
+    Runs noise -> cycles -> profile -> regions -> FSM or Signals per region,
+    returns Phase 1/2/3 ranges, and for Auto Detect refines boundaries so
+    each Phase 1 has 11 tagged cycles.
+Implementation:
+    detect_phase_ranges(times, positions, config, profile, profiles,
+        method="FSM"|"Signals") -> PhaseDetectionResult (frozen dataclass:
+        phase_ranges, events, candidate_regions, noise_profile, cycle_count,
+        diagnostics, profile_metadata).
+    FSM evidence queue: heapq keyed by confirmation time (cycle.end_s,
+        interval.end_s), ties cycle(0) < quiet(1) < energy-decay(2); energy
+        decay searched on the 1->2 transition and pushed into the heap.
+    detect_phase_ranges_with_auto_refinement: target 11 =
+        tagged_cycle_count; <= 320 candidates / 10 s; lexicographic
+        _refinement_score; _refine_phase1_boundaries snaps start within
+        +-T1 and end within [-0.5*T1, +0.15*T1] to tagged extrema.
+Math:
+    confidence C = mean(max(0, 1 - CV_f/tau_f), max(0, 1 - CV_A/tau_A), rho)
+    score = (#exact 11, -sum|c - 11|, C, -#params changed, -sum|d param|)
+References:
+    - Python heapq: https://docs.python.org/3/library/heapq.html
+    - Finite-state machine: https://en.wikipedia.org/wiki/Finite-state_machine
+Notes:
+    Causal: evidence is processed in the order it would be confirmed.
+    Phase 3 residual cycles counted where A >= k*ptp_noise.
+See: docs/SONIK QA Vision tool -codebase.md §7.4-7.7
+"""
 
 from dataclasses import asdict, dataclass, replace
 import heapq

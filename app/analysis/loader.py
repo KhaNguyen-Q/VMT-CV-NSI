@@ -1,4 +1,20 @@
-"""Load and validate CSV files produced by the range export."""
+"""Load and validate CSV files produced by the range export.
+
+Population statistics: range CSV loader — SONIK QA Vision Tool
+
+Behaviour:
+    Loads many range CSVs into one master dataset for a treatment profile.
+Implementation:
+    load_range_csvs(paths, treatment_profile=None) -> (pd.DataFrame master,
+    pd.DataFrame file_report); csv.DictReader (utf-8-sig); checks
+    REQUIRED_COLUMNS; keeps Phase Summary / Cycle Detail rows; profile names
+    canonicalised (treatment_profiles.canonical_treatment_profile).
+    NUMERIC_COLUMNS = Duration, High/Low Peak, Peak-to-Peak, Amplitude,
+    Cycle Period, Frequency, Cycle Count.
+References:
+    - pandas DataFrame.groupby: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html
+See: docs/SONIK QA Vision tool -codebase.md §11
+"""
 
 import csv
 import math

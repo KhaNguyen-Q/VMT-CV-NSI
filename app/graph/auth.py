@@ -1,4 +1,18 @@
-"""Delegated Microsoft Entra authentication with an OS-encrypted MSAL cache."""
+"""Delegated Microsoft Entra authentication with an OS-encrypted MSAL cache.
+
+SharePoint upload: authentication — SONIK QA Vision Tool
+
+Behaviour:
+    Delegated Microsoft sign-in for appending report rows.
+Implementation:
+    GraphAuthenticator.get_access_token: msal.PublicClientApplication ->
+    acquire_token_silent, else acquire_token_interactive; scope
+    Files.ReadWrite.All; token cache persisted with msal_extensions
+    (graph/paths.get_token_cache_path).
+References:
+    - MSAL for Python: https://learn.microsoft.com/en-us/entra/msal/python/
+See: docs/SONIK QA Vision tool -codebase.md §13
+"""
 
 from .paths import get_token_cache_path
 

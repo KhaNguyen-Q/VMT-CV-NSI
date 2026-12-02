@@ -1,4 +1,27 @@
-"""Trend-based phase transitions using shared cycle and noise features."""
+"""Trend-based phase transitions using shared cycle and noise features.
+
+Signals phase detection (trend based) — SONIK QA Vision Tool
+
+Behaviour:
+    Finds Phase 1 like the FSM, then places Phase 2 from a sustained rising
+    frequency trend and Phase 3 from energy decay, with per-phase confidence.
+Implementation:
+    detect_signals_events / _detect_signals_event: seed with
+        PhaseDetectionStateMachine until Phase 1 qualifies; 5-cycle stability
+        windows; 9-cycle trend windows (step 1); _linear_slope =
+        np.polyfit(t - t0, v, 1)[0]; 3 consecutive rising windows confirm;
+        Phase 2 start = confirmed.start_index + 9//2; Phase 3 =
+        find_energy_decay_interval(0.3 s, ratio 0.2, min 0.3 s).
+Math:
+    slope b = sum((t - t_bar)(y - y_bar)) / sum((t - t_bar)^2)
+    gain g = b_f * D / f1 ; rising: mean f >= 1.1*f1 AND b_f > 0 AND g >= 0.05
+    S = 0.5*S_f + 0.25*clip(b_E*D/(0.1*E)) + 0.15*clip(b_A*D/(0.1*A)) + 0.1*rho
+    S_f = mean(clip(g/0.05), clip((f/f1 - 1)/0.1))
+References:
+    - numpy polyfit: https://numpy.org/doc/stable/reference/generated/numpy.polyfit.html
+    - Simple linear regression: https://en.wikipedia.org/wiki/Simple_linear_regression
+See: docs/SONIK QA Vision tool -codebase.md §8
+"""
 
 import numpy as np
 

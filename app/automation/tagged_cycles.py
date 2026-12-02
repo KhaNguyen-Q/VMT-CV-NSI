@@ -1,4 +1,16 @@
-"""Counts for cycles tagged by alternating top and bottom extrema."""
+"""Counts for cycles tagged by alternating top and bottom extrema.
+
+Tagged cycle count — SONIK QA Vision Tool
+
+Behaviour:
+    Counts cycles in a time range from alternating top/bottom extrema tags.
+Implementation:
+    tagged_cycle_count(extrema, start_s, end_s) = min(#top, #bottom) in range.
+Notes:
+    Used as the "11 cycles" target for Phase 1 auto-refinement and as the
+    expected cycle count in the range export.
+See: docs/SONIK QA Vision tool -codebase.md §7.7, 10
+"""
 
 
 def tagged_cycle_count(extrema, start_s, end_s):

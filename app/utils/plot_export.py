@@ -3,6 +3,19 @@ Matplotlib export helpers for Displacement vs Time figures.
 
 Edit labels, figsize, pad_frac, and line style here — AppWindow only calls
 export_displacement_vs_time / default_plot_path / export_peak_to_peak_plot.
+
+Matplotlib PNG export — SONIK QA Vision Tool
+
+Behaviour:
+    Writes displacement-vs-time, peak-to-peak and oscilloscope voltage PNGs.
+Implementation:
+    series_to_mm (requires mm_per_pixel > 0), padded_limits,
+    export_displacement_vs_time / export_peak_to_peak_plot /
+    export_voltage_vs_time via matplotlib.pyplot (subplots, savefig, close);
+    _downsample_xy caps plotted points at 150 000.
+References:
+    - Matplotlib: https://matplotlib.org/stable/
+See: docs/SONIK QA Vision tool -codebase.md §5, 14
 """
 from __future__ import annotations
 

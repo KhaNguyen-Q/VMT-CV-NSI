@@ -1,4 +1,27 @@
-"""Editable treatment profiles and persistence for phase detection."""
+"""Editable treatment profiles and persistence for phase detection.
+
+Detection profiles / Auto Detect amplitude class — SONIK QA Vision Tool
+
+Behaviour:
+    Editable threshold profiles (data/json/detection_profiles.json); Auto
+    Detect picks the closest amplitude category from the signal itself.
+Implementation:
+    TreatmentProfile (frozen dataclass, validate()); default_treatment_profiles;
+    load/save_treatment_profiles (JSON, atomic save via tempfile);
+    infer_amplitude_category; resolve_treatment_profile;
+    config_values_for_profile maps min_cycles, frequency_tolerance,
+    amplitude_tolerance, periodicity_threshold, min_snr, ... onto
+    PhaseDetectionConfig.
+Math:
+    eta = A_(floor(0.9*n)) / ptp_noise ;
+    eta < 1.45 -> 0.4 mm ; eta < 2.05 -> 0.7 mm ; else 1.1 mm
+References:
+    - Percentile: https://en.wikipedia.org/wiki/Percentile
+Notes:
+    The committed JSON names the 0.7 mm profile "Main" with
+    frequency_increase_ratio 1.4 (code default 1.15); the JSON wins at runtime.
+See: docs/SONIK QA Vision tool -codebase.md §7.6
+"""
 
 from dataclasses import asdict, dataclass
 import json

@@ -1,3 +1,33 @@
+"""
+Shared helpers: oscillator models, FFT, peak-to-peak extrema — SONIK QA Vision Tool
+
+Behaviour:
+    Model functions for the quick fit, dominant-frequency FFT, and the
+    top/bottom extrema tagger used by Compare, Range export and Auto-refine.
+Implementation:
+    underdamped_harmonic_oscillator / simple_harmonic_oscillator /
+        upper|lower_decaying_component_curve (NumPy).
+    dominant_fft_frequency: resample at median dt (np.interp), remove mean,
+        np.fft.rfft + rfftfreq, zero DC, argmax |X_k|.
+    find_peak_to_peak_extrema(prominence_frac=0.05, distance=1):
+        scipy.signal.find_peaks on y and -y, prominence = 5% of span;
+        rows {time_s, position_px, label top|bottom|plateau, peak_to_peak_px}.
+    write_peak_to_peak_csv -> peak_to_peak_{axis}.csv.
+Math:
+    X_k = sum x_n exp(-2*pi*i*k*n/N) ; f_k = k/(N*dt) ; df = 1/(N*dt)
+    prominence(i) = y_i - max(min y on left base, min y on right base)
+    p2p_i = |y_i - y_previous_opposite_extremum|
+References:
+    - numpy rfft: https://numpy.org/doc/stable/reference/generated/numpy.fft.rfft.html
+    - Discrete Fourier transform: https://en.wikipedia.org/wiki/Discrete_Fourier_transform
+    - scipy find_peaks: https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.find_peaks.html
+    - Topographic prominence: https://en.wikipedia.org/wiki/Topographic_prominence
+Notes:
+    No FFT window (spectral leakage applies). transform_peak_to_peak_csv uses
+    pd.read_csv but pandas is not imported here (unused by the GUI).
+See: docs/SONIK QA Vision tool -codebase.md §5
+"""
+
 import os
 import csv
 import json

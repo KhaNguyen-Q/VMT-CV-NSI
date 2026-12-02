@@ -1,4 +1,26 @@
-"""Statistical comparison helpers for comparator configurations."""
+"""Statistical comparison helpers for comparator configurations.
+
+Reporting: SD-distance severity — SONIK QA Vision Tool
+
+Behaviour:
+    Rates each measurement by its distance from the baseline: NORMAL,
+    WARNING, REVIEW, FAIL CANDIDATE, or INCONCLUSIVE.
+Implementation:
+    compare_observed_value(config_path, treatment_profile, analysis,
+    measurement, observed_value, ...) -> dict(severity, observed, lower,
+    upper, deviation_sd, ...); _validated_comparison_settings (warning <
+    review < failure); compare_range_export over enabled analyses;
+    _variability_value (std ddof=1, variance, IQR, CV%).
+Math:
+    z = |x - mean| / sd
+    z < 1 NORMAL ; z < 2 WARNING ; z <= 3 REVIEW ; z > 3 FAIL CANDIDATE
+References:
+    - Standard score: https://en.wikipedia.org/wiki/Standard_score
+Notes:
+    Severity uses z only; p05/p95 (lower/upper) are returned for context.
+    These are statistical-distance flags, not validated tolerances.
+See: docs/SONIK QA Vision tool -codebase.md §12
+"""
 
 import csv
 import math

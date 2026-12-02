@@ -1,4 +1,14 @@
-"""User interface for selecting range CSVs and running statistical analysis."""
+"""User interface for selecting range CSVs and running statistical analysis.
+
+Population statistics UI — SONIK QA Vision Tool
+
+Behaviour:
+    Pick range CSVs (files or folder), choose output folder, run analysis.
+Implementation:
+    RangeAnalysisWindow(QWidget) -> analysis.loader.load_range_csvs ->
+    analysis.runner.run_all_analyses.
+See: docs/SONIK QA Vision tool -codebase.md §11, 15
+"""
 
 import os
 

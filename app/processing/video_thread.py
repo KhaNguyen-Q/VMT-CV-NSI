@@ -1,3 +1,40 @@
+"""
+Video I/O, ROI crop, 1-D position signal — SONIK QA Vision Tool
+
+Behaviour:
+    Reads the video frame by frame on a background QThread, runs the tip
+    detector, maps the centre back to full-frame pixels and emits one
+    (time, position) sample per frame. Saves the tracking CSV.
+Implementation:
+    VideoThread(QThread): cv2.VideoCapture(path); fps = CAP_PROP_FPS
+        (fallback 30.0). Constants DETECT_MAX_WIDTH=640, DISPLAY_STRIDE=10,
+        POSITION_STRIDE=1, EQUILIBRIUM_STRIDE=25, PREVIEW_MAX_WIDTH=960.
+    _crop_roi / _prepare_detect_frame: ROI kept at native resolution; no ROI
+        and width > 640 -> cv2.resize(..., INTER_AREA) to 640 wide.
+    _axis_position: x = cx, or y = H - cy (up positive).
+    Tip L = max(bbox w, h) * scale (median of last 500); equilibrium = mean
+        of last 300 sampled positions (every 25 frames).
+    Signals: new_contour_signal(float t, float pos), change_pixmap_signal
+        (np.ndarray), parameter_signal(dict), finished_signal.
+    save_timeseries_csv -> columns time_s, {axis}_px, {axis}_mm
+        (mm empty when mm_per_pixel == 0).
+Math:
+    t_n = time_scale * (n - n0) / fs ;  dt = 1 / fs
+    full = detect * scale + offset,  scale = W_declared / W_detect
+    Nyquist: f < fs/2 ; samples per cycle = fs / f
+    per-cycle frequency error ~ f^2 * dT  (dT <= 1 frame)
+References:
+    - Nyquist-Shannon sampling theorem: https://en.wikipedia.org/wiki/Nyquist%E2%80%93Shannon_sampling_theorem
+    - Shannon 1949: https://doi.org/10.1109/JRPROC.1949.232969
+    - OpenCV VideoCapture: https://docs.opencv.org/4.x/d8/dfe/classcv_1_1VideoCapture.html
+    - OpenCV resize / INTER_AREA: https://docs.opencv.org/4.x/da/d54/group__imgproc__transform.html
+    - Qt signals and slots: https://doc.qt.io/qt-5/signalsandslots.html
+Notes:
+    Time comes from frame index / FPS, so a wrong CAP_PROP_FPS scales all
+    periods. Phase 2 (~70 Hz) gets ~3.4 samples/cycle at 240 FPS.
+See: docs/SONIK QA Vision tool -codebase.md §1, 2, 4
+"""
+
 import os
 import cv2
 import numpy as np

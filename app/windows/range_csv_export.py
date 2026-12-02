@@ -1,4 +1,28 @@
-"""Formatting and calculations for the comparison window's range CSV export."""
+"""Formatting and calculations for the comparison window's range CSV export.
+
+Range CSV export — SONIK QA Vision Tool
+
+Behaviour:
+    Writes timing, displacement and metadata for every labelled phase and
+    cycle (Phase Summary + Cycle Detail rows).
+Implementation:
+    RANGE_EXPORT_COLUMNS (20 columns); _PX_TO_MM = 0.1 fallback when the
+    series has no finite mm; _range_cycle_records: consecutive tops with a
+    bottom between, positions via np.interp on the baseline series; trailing
+    partial cycle (blank period/frequency) up to tagged_cycle_count;
+    _vibration_numbers groups Phase 1->2->3; write_range_export_csv (csv,
+    floats formatted %.3f; summary = mean of cycles, Duration = sum).
+Math:
+    T_k = t_top,k+1 - t_top,k ; f_k = 1/T_k
+    P2P_k = x(t_top,k) - min x(t_bottom in cycle) ; Amplitude = P2P/2
+References:
+    - Linear interpolation: https://en.wikipedia.org/wiki/Linear_interpolation
+    - Harmonic oscillator: https://en.wikipedia.org/wiki/Harmonic_oscillator
+Notes:
+    Here "Amplitude" is half peak-to-peak; in automation/ "amplitude" means
+    peak-to-peak. n tops give n-1 full periods (11 tagged -> 10 complete).
+See: docs/SONIK QA Vision tool -codebase.md §4, 10
+"""
 
 import csv
 import os

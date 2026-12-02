@@ -1,4 +1,29 @@
-"""Shared statistical summaries and CSV output helpers."""
+"""Shared statistical summaries and CSV output helpers.
+
+Population statistics: summaries and reference ranges — SONIK QA Vision Tool
+
+Behaviour:
+    Computes descriptive statistics and candidate reference limits.
+Implementation:
+    _statistics(values, population=False) -> n, mean, std, variance, median,
+    mode, min, max, p05, p95, q25, q75, iqr, cv_pct (NumPy); summarize_groups
+    over DataFrame.groupby; generate_ranges adds range_p05/p95, +-2SD, +-3SD,
+    IQR fences.
+Math:
+    s = sqrt(sum((x - mean)^2) / (n - d)), d = 1 sample / 0 population
+    CV% = 100 * s / |mean| ; IQR = Q3 - Q1 ; fences Q1 - 1.5*IQR, Q3 + 1.5*IQR
+    percentile (numpy linear): h = (n-1)p, P = x[floor h] + frac(h)*(x[floor h + 1] - x[floor h])
+References:
+    - Reference range: https://en.wikipedia.org/wiki/Reference_range
+    - numpy percentile: https://numpy.org/doc/stable/reference/generated/numpy.percentile.html
+    - Interquartile range: https://en.wikipedia.org/wiki/Interquartile_range
+    - Bessel's correction: https://en.wikipedia.org/wiki/Bessel%27s_correction
+    - Coefficient of variation: https://en.wikipedia.org/wiki/Coefficient_of_variation
+Notes:
+    p05-p95 is non-parametric; +-2/3 SD assume near-normal data. With 12
+    devices the p05/p95 limits are uncertain (drafts).
+See: docs/SONIK QA Vision tool -codebase.md §11
+"""
 
 import math
 import os
