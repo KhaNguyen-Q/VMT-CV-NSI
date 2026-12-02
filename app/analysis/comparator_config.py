@@ -1,4 +1,19 @@
-"""Generate editable comparator settings from the analysis range tables."""
+"""Generate editable comparator settings from the analysis range tables.
+
+Baseline config (comparator_config.json) — SONIK QA Vision Tool
+
+Behaviour:
+    Saves the statistics run as a reusable baseline for reports.
+Implementation:
+    generate_comparator_config writes schema_version 1,
+    comparison_settings {decision_method "normalized_deviation",
+    warning_sd 1.0, review_sd 2.0, failure_sd 3.0}, per-profile range CSV
+    paths, range_selection_method "p5_p95". load_comparator_config /
+    get_profile_config validate and resolve a profile.
+References:
+    - Standard score: https://en.wikipedia.org/wiki/Standard_score
+See: docs/SONIK QA Vision tool -codebase.md §11
+"""
 
 import csv
 import json

@@ -1,4 +1,14 @@
-"""Persistent references to successful statistical-analysis baselines."""
+"""Persistent references to successful statistical-analysis baselines.
+
+Baseline registry — SONIK QA Vision Tool
+
+Behaviour:
+    Remembers named baseline configs per treatment profile.
+Implementation:
+    JSON registry at data/json/baseline_references.json;
+    register_baseline, set_default_baseline, get_profile_baselines.
+See: docs/SONIK QA Vision tool -codebase.md §11
+"""
 
 import json
 import os

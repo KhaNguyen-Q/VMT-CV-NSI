@@ -1,4 +1,22 @@
-"""Run statistical analyses and save their tables and visualizations."""
+"""Run statistical analyses and save their tables and visualizations.
+
+Population statistics: analysis runner — SONIK QA Vision Tool
+
+Behaviour:
+    Runs the three analyses (phase, device, device-variability) and writes
+    statistics, ranges, plots and comparator_config.json.
+Implementation:
+    run_all_analyses(master_df, output_dir) -> Statisticsoutput/,
+    Rangesoutput/, Input_files/, visualization/.
+    Phase Analysis: group (Treatment profile, Phase) [+ Vibration].
+    Device-Level: group (Treatment profile, Device number, Phase).
+    Device-Variability: summarize_values(device means, population=True) plus
+    each device's SD/Variance/IQR/CV% -> every device weighted equally.
+    Ends with comparator_config.generate_comparator_config.
+References:
+    - pandas DataFrame.groupby: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html
+See: docs/SONIK QA Vision tool -codebase.md §11
+"""
 
 import os
 

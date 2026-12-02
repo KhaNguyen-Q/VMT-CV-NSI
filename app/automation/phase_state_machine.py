@@ -1,4 +1,36 @@
-"""Deterministic cycle-driven state machine for vibration phase classification."""
+"""Deterministic cycle-driven state machine for vibration phase classification.
+
+FSM phase detection — SONIK QA Vision Tool
+
+Behaviour:
+    Phase 1 starts only when recent cycles are steady and above noise;
+    Phase 2 when frequency stays raised for several cycles; Phase 3 at a
+    sustained quiet stretch or energy drop. Unfinished events are logged.
+Implementation:
+    DetectionState(Enum): IDLE, CANDIDATE_VIBRATION, PHASE_1, PHASE_2, PHASE_3.
+    PhaseDetectionConfig (frozen dataclass, defaults): N_min=5, tau_f=0.20,
+        tau_A=0.55, rho_min=0.60, k=2.0, r=1.15, n_sus=3, h=1.5,
+        phase3_rest_minimum_seconds=0.4, quiet_window_seconds=0.25.
+    VibrationEvent (dataclass); PhaseDetectionStateMachine.process_cycle /
+        process_quiet_interval / finish; candidate_diagnostics list of dicts.
+Math:
+    candidate cycle: A >= 0.5*k*ptp_noise
+    -> PHASE_1 (last N_min cycles): CV_f <= tau_f, CV_A <= tau_A,
+        min A/ptp_noise >= k, mean rho >= rho_min ;  CV = std/mean (ddof 0)
+        f1 = median f, A1 = median A
+    PHASE_1 -> PHASE_2: n_sus consecutive cycles with f >= r*f1
+    PHASE_2 -> PHASE_3: quiet interval after t2 lasting >= max(0.4 s, 2/f1)
+    finish(): terminal quiet >= 0.25 s ending within 0.25 s of region end
+References:
+    - Finite-state machine: https://en.wikipedia.org/wiki/Finite-state_machine
+    - Coefficient of variation: https://en.wikipedia.org/wiki/Coefficient_of_variation
+    - Python enum: https://docs.python.org/3/library/enum.html
+Notes:
+    The FSM does not call find_peaks; it consumes CycleFeature and
+    QuietInterval objects from signal_features.py. Profile values override
+    these defaults (detection_profiles.py).
+See: docs/SONIK QA Vision tool -codebase.md §7.1-7.3
+"""
 
 from dataclasses import dataclass, field
 from enum import Enum, auto

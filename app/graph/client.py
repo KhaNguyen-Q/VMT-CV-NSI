@@ -1,4 +1,19 @@
-"""Microsoft Graph Excel table append client."""
+"""Microsoft Graph Excel table append client.
+
+SharePoint upload: Graph client — SONIK QA Vision Tool
+
+Behaviour:
+    Appends rows to a SharePoint Excel table through Microsoft Graph.
+Implementation:
+    append_rows: requests.post(.../tables/.../rows, json={"values": ...},
+    timeout=30); retries up to 4 attempts on 409/429/500/502/503/504.
+Math:
+    delay = Retry-After (capped 30 s) else min(2^attempt, 30) s
+References:
+    - Graph: add table rows: https://learn.microsoft.com/en-us/graph/api/table-post-rows
+    - Exponential backoff: https://en.wikipedia.org/wiki/Exponential_backoff
+See: docs/SONIK QA Vision tool -codebase.md §13
+"""
 
 import time
 from urllib.parse import quote

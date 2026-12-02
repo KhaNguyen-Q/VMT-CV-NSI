@@ -1,4 +1,40 @@
-"""Experimental overlay of two exported tracking CSVs. Does not touch the live plot."""
+"""Experimental overlay of two exported tracking CSVs. Does not touch the live plot.
+
+Comparison workspace — SONIK QA Vision Tool
+
+Behaviour:
+    Overlays a baseline and a new tracking CSV, aligns them, flags outliers,
+    runs Auto Detect (FSM or Signals), lets the user mark/smooth phases, and
+    launches range export and reports. Original data is never modified.
+Implementation:
+    _read_tracking_csv -> dict {name, path, time_s, px, mm, extrema_only}.
+    estimate_phase_offset: brute-force lag in [-1/f_dom, +1/f_dom] (<= 401
+        lags), np.interp onto <= 2000-pt grid, normalised dot product.
+    comparison_outliers: scipy.ndimage.percentile_filter (P90 - P10, ~1 s).
+    behavior_outliers(n_sigmas=3.0): per-phase peak-to-peak and Phase 2
+        cycle count vs baseline mean/SD.
+    _smooth_phase_segment: Phase 1 harmonic least squares (np.linalg.lstsq,
+        <= 3 harmonics, rescaled to baseline p2p); Phase 2/3
+        scipy.signal.savgol_filter(polyorder=2); linear edge cross-fade.
+    _auto_detect_phases -> automation.detect_phase_ranges_with_auto_refinement
+        on the baseline px series.
+Math:
+    tau = argmax over lag of corr(y_b - mean, y_c(t - tau) - mean)
+    review: |r| > max(0.25*s_loc, 0.075*s_glob)
+    strong: |r| > max(0.40*s_loc, 0.15*s_glob) for >= 3 samples and >= 0.05 s
+    amplitude review/strong: |A - mu| > max(2*sd, 5%mu) / max(3*sd, 10%mu)
+    y_hat = a0 + sum_h [a_h cos(h*phi) + b_h sin(h*phi)],
+        phi = 2*pi*n_cyc*(t - t0)/(t1 - t0)
+References:
+    - Cross-correlation: https://en.wikipedia.org/wiki/Cross-correlation
+    - scipy percentile_filter: https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.percentile_filter.html
+    - Savitzky-Golay filter: https://en.wikipedia.org/wiki/Savitzky%E2%80%93Golay_filter
+    - numpy lstsq: https://numpy.org/doc/stable/reference/generated/numpy.linalg.lstsq.html
+    - Fourier series: https://en.wikipedia.org/wiki/Fourier_series
+Notes:
+    mm is used only when both series have finite mm values.
+See: docs/SONIK QA Vision tool -codebase.md §9
+"""
 
 import csv
 import os

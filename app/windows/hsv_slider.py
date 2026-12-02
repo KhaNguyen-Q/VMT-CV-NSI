@@ -1,3 +1,22 @@
+"""
+Mask / HSV controls — SONIK QA Vision Tool
+
+Behaviour:
+    Sliders for the tip colour mask (mode, H/S/V bounds, min/max area);
+    pushes changes live to the tracking thread and saves them to JSON.
+Implementation:
+    HSVSlider(QWidget): current_config() builds the DEFAULT_TIP_HSV-shaped
+    dict (processing.detector.normalize_tip_hsv); emitted as pyqtSignal(dict)
+    -> VideoThread.update_tip_config (also reset_track()); save_hsv ->
+    data/json/hsv.json.
+Math:
+    OpenCV 8-bit HSV: H in [0, 179] (= degrees/2), S and V in [0, 255].
+References:
+    - HSL and HSV: https://en.wikipedia.org/wiki/HSL_and_HSV
+    - OpenCV colour spaces: https://docs.opencv.org/4.x/df/d9d/tutorial_py_colorspaces.html
+See: docs/SONIK QA Vision tool -codebase.md §3.1, 15
+"""
+
 import os
 from PyQt5.QtCore import Qt, pyqtSignal, pyqtSlot
 from PyQt5.QtWidgets import (

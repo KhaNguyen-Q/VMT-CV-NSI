@@ -1,4 +1,17 @@
-"""Formatting helpers for the internal and client NSI Word reports."""
+"""Formatting helpers for the internal and client NSI Word reports.
+
+Reporting: Word / JSON output — SONIK QA Vision Tool
+
+Behaviour:
+    Writes the internal and client Word reports and the report JSON.
+Implementation:
+    save_reports builds two docx.Document() files (tables, headings,
+    document.add_picture(png, width=Inches(6.0))); save_report_json;
+    format_value for numbers.
+References:
+    - python-docx: https://python-docx.readthedocs.io/en/latest/
+See: docs/SONIK QA Vision tool -codebase.md §12
+"""
 
 import json
 import os

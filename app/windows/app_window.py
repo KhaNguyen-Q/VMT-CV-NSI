@@ -1,3 +1,34 @@
+"""
+Tracking window: ROI, live plot, quick oscillator fit — SONIK QA Vision Tool
+
+Behaviour:
+    Main window: load video, set ROI, run tracking, live position plot,
+    zero to mean, "Estimate" oscillator fit + FFT, CSV/PNG export.
+Implementation:
+    select_roi: cv2.selectROI on a preview scaled by
+        min(1, 1000/W, 650/H), mapped back to source px; ROI < 8 px rejected.
+    fit_data_point: scipy.optimize.curve_fit(underdamped_harmonic_oscillator
+        or simple_harmonic_oscillator, p0=[0.5*ptp, 0.05, 2*pi*f_fft, 0, mean],
+        bounds from utils/contansts.py, maxfev=5000, ftol=1e-6). Bounds =>
+        SciPy uses the 'trf' method.
+    Analytics: utils.peak_to_peak, utils.dominant_fft_frequency.
+    zero_position_to_mean subtracts mean(y). convert_cv_qt: BGR ndarray ->
+        QPixmap. Plots: pyqtgraph; PNG export: utils/plot_export.py.
+Math:
+    x(t) = A*exp(-gamma*t)*cos(w*t + phi) + C     (damped)
+    x(t) = A*cos(w*t + phi) + C                   (simple)
+    gamma = zeta*w_n ; w = w_n*sqrt(1 - zeta^2)
+References:
+    - scipy curve_fit: https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.curve_fit.html
+    - Harmonic oscillator: https://en.wikipedia.org/wiki/Harmonic_oscillator
+    - Damping: https://en.wikipedia.org/wiki/Damping
+    - OpenCV HighGUI (selectROI): https://docs.opencv.org/4.x/d7/dfc/group__highgui.html
+Notes:
+    One damped model cannot describe SONIK's three phases; use the
+    comparison window's phase-aware analysis for QA numbers.
+See: docs/SONIK QA Vision tool -codebase.md §2, 5, 15
+"""
+
 from PyQt5 import QtGui
 from PyQt5.QtWidgets import (
     QWidget,

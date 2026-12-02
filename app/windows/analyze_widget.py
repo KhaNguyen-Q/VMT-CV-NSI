@@ -1,3 +1,25 @@
+"""
+Analysis panel: fit results and mm/pixel — SONIK QA Vision Tool
+
+Behaviour:
+    Shows fit parameters, FFT frequency, peak-to-peak and Tip L, and holds
+    the user-entered mm/pixel factor used for mm exports.
+Implementation:
+    AnalyzeWidget(QWidget): mm_per_pixel_spin (QDoubleSpinBox, 0..100,
+    6 decimals, default 0.0) -> mm_per_pixel_changed = pyqtSignal(float);
+    fit model selector (damped/simple); save_params -> data/json/parameters.json.
+Math:
+    x_mm = k * x_px ; tooltip suggests k ~ tip_mm / Tip L (px)
+    pinhole: k = Z / f_px , dk/k = dZ/Z
+References:
+    - Pinhole camera model: https://en.wikipedia.org/wiki/Pinhole_camera_model
+    - OpenCV camera calibration: https://docs.opencv.org/4.x/dc/dbb/tutorial_py_calibration.html
+Notes:
+    Default 0.0 means x_mm is left blank. The fixed 0.1 mm/px is only applied
+    in windows/range_csv_export.py (_PX_TO_MM) when no mm column exists.
+See: docs/SONIK QA Vision tool -codebase.md §4, 5, 15
+"""
+
 import os
 import math
 from PyQt5.QtCore import pyqtSignal, pyqtSlot
