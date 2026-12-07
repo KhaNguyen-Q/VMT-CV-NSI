@@ -193,18 +193,34 @@ class ComparisonOutputTests(unittest.TestCase):
         ]
         self.assertEqual(len(keys), len(set(keys)))
 
-    def test_all_vibrations_aggregates_are_kept(self):
-        aggregates = [
+    def test_device_level_scores_the_device_mean_over_its_vibrations(self):
+        device_rows = [
             row for row in self.scored
-            if row["level"] == "Phase-level"
-            and row["record_type"] == "Phase Summary"
-            and row["vibration"] == "All Vibrations"
+            if row["level"] == "Device-level"
             and row["comparison_measurement"] == "Amplitude (mm)"
         ]
-        self.assertEqual(len(aggregates), len(PHASES))
-        self.assertTrue(all(row["count"] == len(VIBRATIONS) for row in aggregates))
+        self.assertEqual(len(device_rows), len(PHASES))
+        for row in device_rows:
+            self.assertEqual(row["vibration"], "All Vibrations")
+            self.assertEqual(row["count"], len(VIBRATIONS))
+            values = row["comparison_values"]
+            self.assertAlmostEqual(row["observed"], sum(values) / len(values))
+            # Population of device means, not the device's own row.
+            self.assertNotIn("Device number", row["baseline_statistics"])
 
-    def test_cycle_count_is_scored_once_per_phase_not_per_cycle(self):
+    def test_phase_level_summaries_use_the_pooled_vibration_population(self):
+        summaries = [
+            row for row in self.scored
+            if row["level"] == "Phase-level" and row["record_type"] == "Phase Summary"
+        ]
+        self.assertTrue(summaries)
+        self.assertFalse([row for row in summaries if row["vibration"] == "All Vibrations"])
+        self.assertEqual(
+            {row["baseline_statistics"]["Vibration"] for row in summaries},
+            {"All Vibrations"},
+        )
+
+    def test_cycle_count_is_scored_once_per_vibration_not_per_cycle(self):
         cycle_count_rows = [
             row for row in self.scored if row["comparison_measurement"].startswith("Cycle Count")
         ]
@@ -215,11 +231,19 @@ class ComparisonOutputTests(unittest.TestCase):
             if row["level"] == "Phase-level"
         ]
         expected = {
-            (phase, vibration)
+            (phase, f"Vibration {vibration}")
             for phase in PHASES
-            for vibration in (*(f"Vibration {v}" for v in VIBRATIONS), "All Vibrations")
+            for vibration in VIBRATIONS
         }
         self.assertEqual(sorted(phase_level), sorted(expected))
+
+    def test_small_baseline_is_inconclusive_at_device_level(self):
+        # The fixture has 3 baseline devices (< MIN_POPULATION_DEVICES).
+        self.assertEqual(self.run_info["Device-level verdict"], "INCONCLUSIVE")
+        self.assertIn("< 5 required", self.run_info["Device-level inconclusive reasons"])
+        self.assertEqual(self.run_info["Baseline devices (n)"], "3")
+        self.assertEqual(self.run_info["Comparison device in baseline"], "D1: yes")
+        self.assertNotEqual(self.run_info["Assessment"], "NORMAL")
 
     def test_single_value_variability_groups_are_not_scored(self):
         self.assertTrue(all(

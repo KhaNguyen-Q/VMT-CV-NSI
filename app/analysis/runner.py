@@ -11,7 +11,7 @@ Implementation:
     Phase Analysis: group (Treatment profile, Phase) [+ Vibration].
     Device-Level: group (Treatment profile, Device number, Phase).
     Device-Variability: summarize_values(device means, population=True) plus
-    each device's SD/Variance/IQR/CV% -> every device weighted equally.
+    each device's SD/Variance/IQR/CV%/Range -> every device weighted equally.
     Ends with comparator_config.generate_comparator_config.
 References:
     - pandas DataFrame.groupby: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html
@@ -392,7 +392,13 @@ def _run_variability_analysis_outputs(
             ("variance", "Variance"),
             ("iqr", "IQR"),
             ("cv_pct", "CV%"),
+            ("range", "Range"),
         ):
+            values = (
+                group["max"] - group["min"]
+                if statistic == "range"
+                else group[statistic]
+            )
             variability_rows.append(
                 {
                     "Treatment profile": keys[0],
@@ -401,9 +407,7 @@ def _run_variability_analysis_outputs(
                     "Phase": keys[3],
                     FPS_GROUP_COLUMN: keys[4],
                     "Measurement": f"{keys[5]} - {statistic_label}",
-                    **summarize_values(
-                        group[statistic], population=True
-                    ),
+                    **summarize_values(values, population=True),
                 }
             )
     variability = pd.DataFrame(variability_rows)

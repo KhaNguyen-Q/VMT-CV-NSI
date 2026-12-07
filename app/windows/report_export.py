@@ -49,10 +49,26 @@ from windows.NSIReportformat import format_value, save_report_json, save_reports
 from windows.range_csv_export import tagged_cycle_count
 from windows.report_metadata_dialog import ReportMetadataDialog
 try:
-    from analysis.comparator import compare_observed_value, compare_range_export
+    from analysis.comparator import (
+        RANGE_METHOD_LABELS,
+        baseline_coverage,
+        compare_observed_value,
+        compare_range_export,
+        estimate_level_clustering,
+        overall_verdict,
+        summarize_level,
+    )
     from analysis.loader import NUMERIC_COLUMNS
 except ModuleNotFoundError:
-    from app.analysis.comparator import compare_observed_value, compare_range_export
+    from app.analysis.comparator import (
+        RANGE_METHOD_LABELS,
+        baseline_coverage,
+        compare_observed_value,
+        compare_range_export,
+        estimate_level_clustering,
+        overall_verdict,
+        summarize_level,
+    )
     from app.analysis.loader import NUMERIC_COLUMNS
 
 _PX_TO_MM = 1.0 / 10.0
@@ -156,7 +172,11 @@ def _statistical_range_rows(window, phase_label, measurements):
            )
            continue
 
-       if result["status"] == "INCONCLUSIVE":
+       if (
+           result["severity"] == "INCONCLUSIVE"
+           or result.get("lower") is None
+           or result.get("upper") is None
+       ):
            rows.append(
                (
                    f"Statistical baseline—{label}",
@@ -170,7 +190,7 @@ def _statistical_range_rows(window, phase_label, measurements):
                f"Statistical baseline—{label}",
                f"[{result['lower']:.{digits}f}, "
                f"{result['upper']:.{digits}f}] {suffix}",
-               f"{result['observed']:.{digits}f}{suffix} — {result['status']}",
+               f"{result['observed']:.{digits}f}{suffix} — {result['severity']}",
            )
        )
    return rows
@@ -895,6 +915,15 @@ def _range_export_report_data(window, selection):
         comparison,
         selection["range_selection_method"],
     )
+    try:
+        clustering = estimate_level_clustering(
+            selection["config_path"],
+            selection["treatment_profile"],
+            selection["range_selection_method"],
+        )
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"Could not estimate baseline clustering: {exc}")
+        clustering = {}
     severities = []
     csv_rows = []
     output_summaries = []
@@ -974,14 +1003,17 @@ def _range_export_report_data(window, selection):
                     "INCONCLUSIVE",
                 )
             }
-            summary_severity = _highest_deviation_severity(
-                measurement_statuses
+            measurement_level = summarize_level(
+                measurement_results,
+                selection["range_selection_method"],
+                clustering.get(label),
             )
             summary_rows.append(
                 (
                     measurement,
                     str(len(measurement_statuses)),
-                    f"{summary_severity}; "
+                    f"{measurement_level['verdict']}; "
+                    f"{_level_outside_text(measurement_level)}; "
                     + "; ".join(
                         f"{count} {severity.lower()}"
                         for severity, count in counts.items()
@@ -996,7 +1028,12 @@ def _range_export_report_data(window, selection):
         measurement_statuses = [
             result["severity"] for result in measurement_results
         ]
-        output_status = _highest_deviation_severity(measurement_statuses)
+        level = summarize_level(
+            comparison_rows,
+            selection["range_selection_method"],
+            clustering.get(label),
+        )
+        output_status = level["verdict"]
         output_counts = {
             severity: sum(
                 sum(
@@ -1017,6 +1054,7 @@ def _range_export_report_data(window, selection):
             {
                 "analysis": label,
                 "severity": output_status,
+                "level": level,
                 "checked": len(comparison_rows),
                 "range_csvs": sorted(
                     {
@@ -1044,7 +1082,7 @@ def _range_export_report_data(window, selection):
             (
                 "Overall",
                 str(len(comparison_rows)),
-                f"{output_status}; "
+                f"{output_status}; {_level_outside_text(level)}; "
                 + "; ".join(
                     f"{count} {severity.lower()}"
                     for severity, count in output_counts.items()
@@ -1068,6 +1106,47 @@ def _range_export_report_data(window, selection):
         severities,
         csv_rows,
         output_summaries,
+    )
+
+
+def _level_outside_text(level):
+    """'k/N outside P05-P95 (r% vs e% expected, p=...)' for one roll-up."""
+    method = RANGE_METHOD_LABELS.get(level["method"], level["method"])
+    if not level["scored"]:
+        return f"0 points scored against {method}"
+    return (
+        f"{level['outside']}/{level['scored']} outside {method} "
+        f"({level['outside_rate']:.1%} vs {level['expected_rate']:.2%} "
+        f"expected, {level['test']} p={level['p_value']:.3g})"
+    )
+
+
+def _level_reason(summary):
+    """One docx/JSON summary line for an analysis level."""
+    level = summary["level"]
+    text = (
+        f"{summary['analysis']}: {level['verdict']}; "
+        f"{_level_outside_text(level)}; "
+        f"{level['inconclusive']} of {level['checked']} points inconclusive."
+    )
+    if level["verdict"] == "INCONCLUSIVE" and level["inconclusive_reasons"]:
+        text += " Reason: " + " ".join(level["inconclusive_reasons"])
+    if level["out_of_range_points"]:
+        text += " Out of range: " + "; ".join(level["out_of_range_points"]) + "."
+    return text
+
+
+def _coverage_reason(coverage):
+    membership = coverage["comparison_device_in_baseline"]
+    members = ", ".join(
+        f"{device} {'is' if inside else 'is not'} in the baseline"
+        for device, inside in membership.items()
+    ) or "comparison device unknown"
+    return (
+        f"Coverage: baseline has {coverage['baseline_devices']} "
+        f"device{'' if coverage['baseline_devices'] == 1 else 's'} "
+        f"(device-level scoring needs at least {coverage['minimum_devices']}); "
+        f"{members}; FPS group {coverage['fps_group']}."
     )
 
 
@@ -1199,6 +1278,8 @@ def _rounded(value, significant=6):
 
 
 def _range_comparison_note(result, mean, std):
+    if result.get("note"):
+        return str(result["note"])
     if result.get("error"):
         return str(result["error"])
     if result["severity"] != "INCONCLUSIVE":
@@ -1223,13 +1304,7 @@ def _range_comparison_row(
     observed = _finite_number(result.get("observed"))
     lower = _finite_number(result.get("lower"))
     upper = _finite_number(result.get("upper"))
-    inside = (
-        ""
-        if observed is None or lower is None or upper is None
-        else "yes"
-        if lower <= observed <= upper
-        else "no"
-    )
+    inside = {True: "yes", False: "no"}.get(result.get("inside_range"), "")
     reference_n = _finite_number(statistics.get("n"))
     return {
         "Analysis level": label,
@@ -1289,7 +1364,7 @@ def _unique_column_values(dataframe, column):
 
 def _range_comparison_run_info(
     report_metadata, selection, comparison, output_summaries, assessment,
-    assessment_reasons,
+    assessment_reasons, coverage=None,
 ):
     """Run-level facts shared by every comparison row (written once)."""
     run_info = {
@@ -1325,9 +1400,48 @@ def _range_comparison_run_info(
         str(selection.get("range_selection_method") or ""),
     )
     run_info["Assessment"] = assessment
-    for reason in assessment_reasons:
-        level, _separator, summary = reason.partition(": ")
-        run_info[f"{level} summary"] = summary
+    run_info["Overall rule"] = (
+        "Worst level verdict (NORMAL < REVIEW < INCONCLUSIVE < FAIL CANDIDATE)"
+    )
+    for summary in output_summaries:
+        level = summary.get("level")
+        if not level:
+            continue
+        name = summary["analysis"]
+        run_info[f"{name} verdict"] = level["verdict"]
+        run_info[f"{name} points scored"] = str(level["scored"])
+        run_info[f"{name} points outside range"] = str(level["outside"])
+        run_info[f"{name} outside rate"] = (
+            "" if level["outside_rate"] is None else f"{level['outside_rate']:.4f}"
+        )
+        run_info[f"{name} expected outside rate"] = f"{level['expected_rate']:.4f}"
+        run_info[f"{name} p-value"] = (
+            "" if level["p_value"] is None else f"{level['p_value']:.4g}"
+        )
+        run_info[f"{name} test"] = level["test"]
+        run_info[f"{name} within-device correlation (ICC)"] = (
+            f"{level['cluster_icc']:.4f}"
+        )
+        run_info[f"{name} inconclusive points"] = str(level["inconclusive"])
+        if level["inconclusive_reasons"]:
+            run_info[f"{name} inconclusive reasons"] = " ".join(
+                level["inconclusive_reasons"]
+            )
+        if level["out_of_range_points"]:
+            run_info[f"{name} out-of-range points"] = "; ".join(
+                level["out_of_range_points"]
+            )
+    if coverage:
+        run_info["Baseline devices (n)"] = str(coverage["baseline_devices"])
+        run_info["Baseline device numbers"] = "; ".join(
+            coverage["baseline_device_numbers"]
+        )
+        run_info["Comparison device in baseline"] = "; ".join(
+            f"{device}: {'yes' if inside else 'no'}"
+            for device, inside in coverage["comparison_device_in_baseline"].items()
+        )
+        run_info["FPS group"] = coverage["fps_group"]
+        run_info["Minimum baseline devices"] = str(coverage["minimum_devices"])
     return run_info
 
 
@@ -1376,34 +1490,37 @@ def _save_range_export_report(window, path, report_metadata, selection):
     run_info_path = os.path.splitext(path)[0] + "_run_info.csv"
     client_path = os.path.splitext(path)[0] + "_CLIENT.docx"
     json_path = os.path.splitext(path)[0] + ".json"
-    assessment = _highest_deviation_severity(severities)
-    severity_names = (
-        "NORMAL",
-        "WARNING",
-        "REVIEW",
-        "FAIL CANDIDATE",
-        "INCONCLUSIVE",
+    assessment = overall_verdict(
+        summary["level"]["verdict"] for summary in output_summaries
     )
-    assessment_reasons = [
-        f"{summary['analysis']}: {summary['severity']}; "
-        + "; ".join(
-            f"{summary[severity]} {severity.lower()}"
-            for severity in severity_names
+    comparison_df = getattr(window, "_comparison_range_df", None)
+    try:
+        coverage = baseline_coverage(
+            selection["config_path"],
+            selection["treatment_profile"],
+            _unique_column_values(comparison_df, "Device number").split("; "),
         )
-        + f" ({summary['checked']} measurements)."
-        for summary in output_summaries
-    ]
+    except (OSError, ValueError, KeyError) as exc:
+        coverage = None
+        coverage_reason = f"Coverage: unavailable ({exc})."
+    else:
+        coverage_reason = _coverage_reason(coverage)
+    assessment_reasons = [
+        _level_reason(summary) for summary in output_summaries
+    ] + [coverage_reason]
     run_info = _range_comparison_run_info(
         report_metadata,
         selection,
-        getattr(window, "_comparison_range_df", None),
+        comparison_df,
         output_summaries,
         assessment,
         assessment_reasons,
+        coverage,
     )
     client_description = (
-        "This report describes normalized deviations from the selected "
-        "known-good reference population. Severity categories are statistical "
+        "Each level is judged by how many comparison values fall outside the "
+        "selected acceptance range compared with the share expected for a "
+        "member of the known-good population. Verdicts are statistical "
         "signals, not final pass/fail determinations."
     )
     try:

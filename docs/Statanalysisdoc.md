@@ -207,12 +207,14 @@ This analysis describes the distribution of **device means** and of
 per-device variability statistics. For each treatment profile, vibration
 grouping, record type, phase, and measurement, every device contributes one
 mean and one value for each available within-device statistic (SD, variance,
-IQR, and CV%). Devices are weighted equally regardless of their event counts.
+IQR, CV%, and range = max - min). Devices are weighted equally regardless of their event counts.
 
 The distributions of these values use population standard deviation
 (`ddof=0`). The resulting statistics and reference ranges are written to the
 device-variability files; statistic-specific rows use measurement names ending
-in `- SD`, `- Variance`, `- IQR`, or `- CV%`. Statistics are kept separate by
+in `- SD`, `- Variance`, `- IQR`, `- CV%`, or `- Range`. The comparator
+converts these population SDs to sample SDs (`× sqrt(n / (n - 1))`) when it
+scores against them. Statistics are kept separate by
 FPS cohort, with an `All FPS` aggregate.
 For plots, the runner selects phase-summary, `All Vibrations` device means,
 pivots them into one row per profile/device/phase/FPS cohort, and saves
@@ -328,32 +330,81 @@ treatment profile. The settings select normalized-deviation scoring and set
 the configurable warning, review, and fail-candidate SD thresholds. Each
 profile contains relative paths to the three range files, enabled-analysis
 flags, available measurements per analysis, and a default
-`range_selection_method` of `p5_p95`. The range selection is retained for
-context; it does not determine severity. A comparison report exports one
-tidy CSV row per scored value: analysis level, profile, comparison device
-number, phase, vibration,
-record type, cycle number, cycle start/end, measurement, unit, observed value
-and its n, reference mean/SD/n, the selected range low/high, whether the value
-is inside that range, normalized deviation, severity, and a note explaining an
-INCONCLUSIVE result. Cycle-detail measurements are reported individually;
-cycle start/end times are columns on those rows rather than scored values, and
-the phase cycle count is scored once per phase (from the Phase Summary rows).
-Per-cycle rows are not repeated under `All Vibrations` (filter on Vibration
-instead); `All Vibrations` rows that are real aggregates (the mean or the
-spread across vibrations) are kept. Variability statistics of a single value
-are not scored.
+`range_selection_method` of `p5_p95`.
 
-Scores below `warning_sd` are `NORMAL`; scores from warning (inclusive) to
-`review_sd` (exclusive) are `WARNING`; scores from review (inclusive) through
-`failure_sd` (inclusive) are `REVIEW`; scores above `failure_sd` are
-`FAIL CANDIDATE`. Missing reference statistics or a zero reference SD with a
-non-matching observation is reported as `INCONCLUSIVE`. Run-level facts
-(report metadata, comparison CSV and baseline paths, device number(s), FPS,
-range method, SD thresholds, reference CSV per analysis, the overall
-assessment and per-analysis severity counts) are written once to
-`<report>_run_info.csv` and to `run_info` in the report JSON, not repeated on
-every row. These are deviation classifications, not final device pass/fail
-results.
+### Range-export comparison scoring
+
+`compare_range_export()` reads the three range tables once and compares each
+comparison value with the baseline population of the **same kind of value**,
+per treatment profile and phase, using the `All FPS` cohort:
+
+| Level | Comparison value | Baseline population |
+|---|---|---|
+| Phase-level | each cycle value (Cycle Detail) | pooled cycle values of all devices (`phase_population`, Cycle Detail, `All Vibrations`) |
+| Phase-level | each vibration summary (Phase Summary, incl. cycle count) | pooled vibration summaries of all devices (`phase_population`, Phase Summary, `All Vibrations`) |
+| Device-level | the device's mean over its vibrations | the population of device means (`device_variability`, plain measurement name) |
+| Device-variability | the device's SD, CV%, IQR and range over its vibrations | the population of those spreads across devices (`- SD`, `- CV%`, `- IQR`, `- Range`) |
+
+All reference SDs are sample SDs (ddof=1). Device-level and
+device-variability need at least `MIN_POPULATION_DEVICES` (5) baseline
+devices and phase-level needs at least `MIN_POPULATION_VALUES` (5) pooled
+values; otherwise the point is `INCONCLUSIVE` with the reason in its note.
+Baselines built before the Range statistic existed simply skip it.
+
+Each point gets:
+
+- `Inside range`: whether it lies in the **selected acceptance range**
+  (`p5_p95`, `1sd`, `2sd`, `3sd` or `iqr` from the baseline-selection dialog;
+  SD bounds are computed from the reference mean and sample SD);
+- `Deviation (SD)` and a severity in the existing vocabulary: below
+  `warning_sd` `NORMAL`, warning (inclusive) to `review_sd` (exclusive)
+  `WARNING`, review through `failure_sd` (inclusive) `REVIEW`, above
+  `failure_sd` `FAIL CANDIDATE`; a missing population, too few devices, or a
+  zero reference SD with a non-matching observation is `INCONCLUSIVE`.
+
+The per-point severity is a signal for reading the table; it does **not**
+decide the level verdict. `summarize_level()` rolls each level up by its
+out-of-range rate:
+
+- expected outside rate `EXPECTED_OUTSIDE_RATE`: p5_p95 10%, ±1 SD 31.73%,
+  ±2 SD 4.55%, ±3 SD 0.27%, IQR fences 0.70% (the SD and IQR rates assume a
+  normal population);
+- a one-sided test of the observed outside count against that rate:
+  p < `REVIEW_P_VALUE` (0.05) is `REVIEW`, p < `FAIL_P_VALUE` (0.001) is
+  `FAIL CANDIDATE`, otherwise `NORMAL`;
+- points from one device are correlated (cycles share the device offset;
+  Amplitude, Peak-to-Peak, High and Low Peak move together), so a plain
+  binomial test would flag baseline members. `estimate_level_clustering()`
+  scores every baseline device in `Input_files/master_dataset.csv` the same
+  way and estimates the ANOVA intraclass correlation (ICC) of the
+  outside-range indicator across devices. The test is then beta-binomial with
+  that ICC (a binomial widened by the between-device spread the baseline
+  itself shows); with ICC 0 it is the plain binomial. With fewer than
+  `MIN_POPULATION_DEVICES` baseline devices the level is `INCONCLUSIVE`;
+- more than `MAX_INCONCLUSIVE_SHARE` (50%) `INCONCLUSIVE` points, or no
+  scored points, make the level `INCONCLUSIVE`;
+- levels with at most `LIST_OUT_OF_RANGE_MAX_POINTS` (60) scored points list
+  every out-of-range point in the summary.
+
+The overall assessment is the worst level verdict in the order
+`NORMAL < REVIEW < INCONCLUSIVE < FAIL CANDIDATE`.
+
+A comparison report exports one tidy CSV row per scored value: analysis
+level, profile, comparison device number, phase, vibration, record type,
+cycle number, cycle start/end, measurement, unit, observed value and its n,
+reference mean/SD/n, the selected range low/high, whether the value is inside
+that range, normalized deviation, severity, and a note explaining an
+INCONCLUSIVE result. Cycle start/end times are columns, not scored values;
+the cycle count is scored once per vibration (Phase Summary rows). Run-level
+facts (report metadata, comparison CSV and baseline paths, device number(s),
+FPS, range method, SD thresholds, reference CSV per analysis, the overall
+assessment, and per level the verdict, points scored and outside, outside
+rate, expected rate, test, ICC, p-value, inconclusive count and reasons and
+any listed out-of-range points, plus coverage: baseline device count and
+numbers, whether the comparison device is in the baseline, FPS group) are
+written once to `<report>_run_info.csv` and to `run_info` in the report JSON.
+The level lines also appear in the report's summary. These are statistical
+signals, not final device pass/fail results.
 
 ## Runner entry points and output
 

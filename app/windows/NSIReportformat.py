@@ -83,10 +83,13 @@ def _add_assessment_summary(
         document.add_paragraph(client_description)
         if range_summary:
             document.add_paragraph(
-                "Severity is based on normalized SD distance from the "
-                "known-good reference distribution. It is not a final "
-                "pass/fail decision. The selected acceptable boundary is "
-                "shown for context only."
+                "Each value is compared with the baseline population of "
+                "the same level (cycles and vibrations for phase-level, "
+                "device means for device-level, within-device spreads for "
+                "device-variability). A level is flagged when its share of "
+                "values outside the selected acceptance range is "
+                "significantly higher than expected. It is not a final "
+                "pass/fail decision."
             )
         elif range_comparison:
             document.add_paragraph(
@@ -128,10 +131,13 @@ def _add_assessment_summary(
             document.add_paragraph(reason, style="List Bullet")
     if range_summary:
         document.add_paragraph(
-            "Each reported value is scored by its distance from the "
-            "corresponding reference mean in standard deviations. The "
-            "reference SD bands and selected acceptable boundary are "
-            "contextual only; this is not a final pass/fail determination."
+            "Each reported value is checked against the selected acceptance "
+            "range and scored by its distance from the reference mean in "
+            "standard deviations (sample SD). A level verdict uses a "
+            "one-sided binomial test of its outside-range rate against the "
+            "rate expected for that range (REVIEW at p < 0.05, FAIL "
+            "CANDIDATE at p < 0.001); the overall result is the worst level "
+            "verdict. This is not a final pass/fail determination."
         )
     elif range_comparison:
         document.add_paragraph(
