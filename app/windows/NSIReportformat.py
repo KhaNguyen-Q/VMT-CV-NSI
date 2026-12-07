@@ -455,6 +455,7 @@ def save_report_json(
     report_sections,
     range_comparison=False,
     range_summary=False,
+    run_info=None,
 ):
     payload = {
         "report": "NSI Comparison Report",
@@ -505,6 +506,8 @@ def save_report_json(
             ) in report_sections
         ],
     }
+    if run_info is not None:
+        payload["run_info"] = run_info
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(payload, handle, ensure_ascii=False, indent=2, allow_nan=False)
         handle.write("\n")

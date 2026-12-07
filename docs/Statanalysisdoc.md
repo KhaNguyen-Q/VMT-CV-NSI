@@ -329,19 +329,31 @@ the configurable warning, review, and fail-candidate SD thresholds. Each
 profile contains relative paths to the three range files, enabled-analysis
 flags, available measurements per analysis, and a default
 `range_selection_method` of `p5_p95`. The range selection is retained for
-context; it does not determine severity. A comparison report exports the
-observed value, reference mean/SD/variance, configured SD bands, normalized
-deviation, and severity. Cycle-detail measurements are reported individually.
+context; it does not determine severity. A comparison report exports one
+tidy CSV row per scored value: analysis level, profile, comparison device
+number, phase, vibration,
+record type, cycle number, cycle start/end, measurement, unit, observed value
+and its n, reference mean/SD/n, the selected range low/high, whether the value
+is inside that range, normalized deviation, severity, and a note explaining an
+INCONCLUSIVE result. Cycle-detail measurements are reported individually;
+cycle start/end times are columns on those rows rather than scored values, and
+the phase cycle count is scored once per phase (from the Phase Summary rows).
+Per-cycle rows are not repeated under `All Vibrations` (filter on Vibration
+instead); `All Vibrations` rows that are real aggregates (the mean or the
+spread across vibrations) are kept. Variability statistics of a single value
+are not scored.
 
 Scores below `warning_sd` are `NORMAL`; scores from warning (inclusive) to
 `review_sd` (exclusive) are `WARNING`; scores from review (inclusive) through
 `failure_sd` (inclusive) are `REVIEW`; scores above `failure_sd` are
 `FAIL CANDIDATE`. Missing reference statistics or a zero reference SD with a
-non-matching observation is reported as `INCONCLUSIVE`. The CSV includes
-per-phase/vibration summaries, maximum,
-mean, and median deviation scores, threshold exceedance counts, and cycle
-context where available. These are deviation classifications, not final
-device pass/fail results.
+non-matching observation is reported as `INCONCLUSIVE`. Run-level facts
+(report metadata, comparison CSV and baseline paths, device number(s), FPS,
+range method, SD thresholds, reference CSV per analysis, the overall
+assessment and per-analysis severity counts) are written once to
+`<report>_run_info.csv` and to `run_info` in the report JSON, not repeated on
+every row. These are deviation classifications, not final device pass/fail
+results.
 
 ## Runner entry points and output
 

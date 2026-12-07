@@ -17,6 +17,11 @@ Math:
 References:
     - Standard score: https://en.wikipedia.org/wiki/Standard_score
 Notes:
+    Scored values: Phase Summary rows (per vibration plus the All Vibrations
+    aggregate) and per-cycle physical measurements. Cycle Start/End and the
+    repeated phase Cycle Count are not scored per cycle; synthetic All
+    Vibrations copies of cycle rows are not scored; variability groups with
+    fewer than two values are skipped.
     Severity uses z only; p05/p95 (lower/upper) are returned for context.
     These are statistical-distance flags, not validated tolerances.
 See: docs/SONIK QA Vision tool -codebase.md §12
@@ -30,15 +35,25 @@ import pandas as pd
 
 try:
     from analysis.comparator_config import get_profile_config
-    from analysis.loader import CYCLE_DETAIL_NUMERIC_COLUMNS, NUMERIC_COLUMNS
+    from analysis.loader import NUMERIC_COLUMNS
     from analysis.loader import load_range_csvs
     from analysis.treatment_profiles import canonical_treatment_profile
 except ModuleNotFoundError:
     from app.analysis.comparator_config import get_profile_config
-    from app.analysis.loader import CYCLE_DETAIL_NUMERIC_COLUMNS, NUMERIC_COLUMNS
+    from app.analysis.loader import NUMERIC_COLUMNS
     from app.analysis.loader import load_range_csvs
     from app.analysis.treatment_profiles import canonical_treatment_profile
 
+
+# Cycle Detail rows carry the phase total in "Cycle Count" and positional
+# timestamps in "Cycle Start/End (s)". Those are reported as columns on each
+# cycle row; only per-cycle physical measurements are scored. Cycle Count is
+# scored once per phase from the Phase Summary rows.
+CYCLE_DETAIL_SCORED_COLUMNS = tuple(
+    column for column in NUMERIC_COLUMNS if column != "Cycle Count"
+)
+_SYNTHETIC_ALL_VIBRATIONS = "_synthetic_all_vibrations"
+_MIN_VARIABILITY_VALUES = 2
 
 RANGE_COLUMNS = {
     "p5_p95": ("range_p05_lower", "range_p95_upper"),
@@ -374,10 +389,18 @@ def compare_range_export(
         comparison["Vibration"].str.casefold() != "all vibrations"
     ]
     if vibration_rows.empty:
-        comparison = existing_all_vibrations
+        comparison = existing_all_vibrations.copy()
+        comparison[_SYNTHETIC_ALL_VIBRATIONS] = False
     else:
+        # The "All Vibrations" copy feeds the aggregate groups (phase/device
+        # means and variability across vibrations). For per-cycle scoring it
+        # would only duplicate each cycle under another label, so those
+        # copies are marked and skipped below.
+        vibration_rows = vibration_rows.copy()
+        vibration_rows[_SYNTHETIC_ALL_VIBRATIONS] = False
         all_vibrations = vibration_rows.copy()
         all_vibrations["Vibration"] = "All Vibrations"
+        all_vibrations[_SYNTHETIC_ALL_VIBRATIONS] = True
         comparison = pd.concat(
             [vibration_rows, all_vibrations], ignore_index=True
         )
@@ -399,7 +422,7 @@ def compare_range_export(
             measurements = (
                 NUMERIC_COLUMNS
                 if record_type.casefold() == "phase summary"
-                else CYCLE_DETAIL_NUMERIC_COLUMNS
+                else CYCLE_DETAIL_SCORED_COLUMNS
                 if record_type.casefold() == "cycle detail"
                 else ()
             )
@@ -433,6 +456,9 @@ def compare_range_export(
                             f"{measurement} - {statistic_label}",
                         )
                         for keys, group in grouped
+                        # SD, variance, IQR and CV% of a single value are
+                        # undefined by construction; skip those groups.
+                        if len(group) >= _MIN_VARIABILITY_VALUES
                         for statistic, statistic_label in (
                             ("std", "SD"),
                             ("variance", "Variance"),
@@ -459,7 +485,9 @@ def compare_range_export(
                             },
                             measurement,
                         )
-                        for _, row in valid.iterrows()
+                        for _, row in valid[
+                            ~valid[_SYNTHETIC_ALL_VIBRATIONS].astype(bool)
+                        ].iterrows()
                     )
                 elif analysis == "phase_population":
                     dimensions = ["Phase", "Vibration"]

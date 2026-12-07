@@ -9,7 +9,6 @@ sample-videos/.
 sample-videos/
 
 test/
-tests/
 *tests/*/
 *test/*/
 
