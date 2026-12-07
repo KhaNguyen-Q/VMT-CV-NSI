@@ -624,6 +624,89 @@ class RangeAnalysisTests(unittest.TestCase):
             )
         )
 
+    def test_cycle_timestamps_are_relative_to_first_phase_one_per_source_file(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            input_paths = [root / "trial-1.csv", root / "trial-2.csv"]
+            rows_by_file = []
+            for phase1_start, phase2_start in ((5.0, 8.0), (100.0, 110.0)):
+                phase1_summary = self._summary("D1", 1, 2)
+                phase2_summary = {
+                    **self._summary("D1", 1, 2),
+                    "Phase": "Phase 2",
+                }
+                phase1_cycle = {
+                    **phase1_summary,
+                    "Record Type": "Cycle Detail",
+                    "Cycle #": "1",
+                    "Cycle Start (s)": str(phase1_start),
+                    "Cycle End (s)": str(phase1_start + 0.5),
+                }
+                phase2_cycle = {
+                    **phase2_summary,
+                    "Record Type": "Cycle Detail",
+                    "Cycle #": "1",
+                    "Cycle Start (s)": str(phase2_start),
+                    "Cycle End (s)": str(phase2_start + 1.0),
+                }
+                rows_by_file.append(
+                    [phase1_summary, phase1_cycle, phase2_summary, phase2_cycle]
+                )
+
+            for path, rows in zip(input_paths, rows_by_file):
+                self._write_csv(path, rows)
+
+            master, _ = load_range_csvs(input_paths)
+            output = root / "relative-cycle-times"
+            run_all_analyses(master, output)
+
+            with (
+                output / "Statisticsoutput" / "device_level_statistics.csv"
+            ).open(newline="", encoding="utf-8") as handle:
+                device_rows = list(csv.DictReader(handle))
+
+        phase2_start = next(
+            row
+            for row in device_rows
+            if row["Phase"] == "Phase 2"
+            and row["Measurement"] == "Cycle Start (s)"
+            and row["Record Type"] == "Cycle Detail"
+        )
+        phase2_end = next(
+            row
+            for row in device_rows
+            if row["Phase"] == "Phase 2"
+            and row["Measurement"] == "Cycle End (s)"
+            and row["Record Type"] == "Cycle Detail"
+        )
+        phase1_start = next(
+            row
+            for row in device_rows
+            if row["Phase"] == "Phase 1"
+            and row["Measurement"] == "Cycle Start (s)"
+            and row["Record Type"] == "Cycle Detail"
+        )
+        self.assertEqual(phase1_start["mean"], "0.0")
+        self.assertEqual(phase2_start["mean"], "6.5")
+        self.assertEqual(phase2_end["mean"], "7.5")
+
+    def test_cycle_timestamps_require_a_phase_one_anchor(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "phase-two-only.csv"
+            summary = {**self._summary("D1", 1, 2), "Phase": "Phase 2"}
+            detail = {
+                **summary,
+                "Record Type": "Cycle Detail",
+                "Cycle #": "1",
+                "Cycle Start (s)": "8.0",
+                "Cycle End (s)": "9.0",
+            }
+            self._write_csv(path, [summary, detail])
+            master, _ = load_range_csvs([path])
+
+            with self.assertRaisesRegex(ValueError, "no valid Phase 1 cycle start"):
+                run_all_analyses(master, Path(temp_dir) / "no-phase-one")
+
     def test_generic_range_generation_calculates_all_boundaries(self):
         statistics = pd.DataFrame(
             [

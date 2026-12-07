@@ -83,6 +83,13 @@ load a file are:
 Cycle-detail summaries can also include `Cycle Start (s)` and `Cycle End (s)`.
 These are added to the measurements used for cycle-detail analysis by
 `CYCLE_DETAIL_NUMERIC_COLUMNS`.
+Before analysis, the runner subtracts the earliest Phase 1 cycle start from
+both timestamp columns for each source file, device, and treatment profile.
+Thus the first Phase 1 cycle starts at `0`, while timestamps in later phases
+and vibrations retain their elapsed offset from that origin. A source group
+with cycle details but no valid Phase 1 cycle start cannot be rebased and
+raises an error. This normalization is for generated analysis statistics and
+does not rewrite the original range-export CSVs.
 
 The range exporter reports `High Peak (mm)` and `Low Peak (mm)` as signed
 displacements from the mean position within each selected phase. It subtracts

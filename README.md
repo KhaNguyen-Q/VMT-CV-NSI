@@ -1,5 +1,9 @@
 # Computer Vision: 1D Spring / Slider Oscillator
 
+## Git Diagram
+
+[![Architecture diagram of khanguyen-q/vmt-cv-nsi](https://gitdiagram.com/khanguyen-q/vmt-cv-nsi/diagram.png)](https://gitdiagram.com/khanguyen-q/vmt-cv-nsi?utm_source=readme&utm_medium=picture)
+
 ## Overview
 
 Desktop application (PyQt5, PyQtGraph, OpenCV) for tracking a **spring** (vertical) or **slider** (horizontal) tip in video, extracting 1D position vs. time waveforms, comparing recordings against statistical baselines, and exporting QA reports.
@@ -106,7 +110,7 @@ Click **Compare…** on the main toolbar to open the comparison window (it runs 
   2. Choose a **Baseline behavior** (`Phase 1`, `Phase 2`, `Phase 3`, or `Other`), optionally enable **Smooth this range** and set **Expected cycles** (`0` uses the detected baseline cycle count).
   3. Click **Add selected baseline range** (use **Remove selected range** after selecting a row in the table to delete it).
 - **Automatic detection (`Auto Detect Phases`):**
-  - Choose **FSM** (finite-state detector; accepts sustained quiet intervals of ≥ 0.4 s as Phase 3 rests to split events with short rests) or **Signals** (rolling cycle-frequency trends and sustained energy decay for phase transitions). Both share waveform scanning, cycle extraction, noise estimation, treatment-profile settings, and automatic tagged-cycle refinement.
+  - Choose **FSM** (finite-state detector; Phase 3 rests require a sustained quiet interval of at least `max(0.4 s, 2/f1)`, allowing short rests to split events when the threshold is met) or **Signals** (rolling cycle-frequency trends and sustained energy decay for phase transitions). Both share waveform scanning, cycle extraction, noise estimation, treatment-profile settings, and automatic tagged-cycle refinement.
   - Select **Auto Detect** (infers amplitude category from the baseline signal) or a specific profile (`0.4 mm`, `0.7 mm`, `1.1 mm`, or custom profiles).
   - Click **Manage profiles…** to create, duplicate, rename, tune, or delete profiles (the built-in `Auto Detect` profile cannot be deleted). Profiles persist in `data/json/detection_profiles.json`.
   - Click **Detection diagnostics…** to inspect candidate region intervals, peak density, frequency, periodicity, noise-relative energy, cycle counts, stability, SNR, qualification checks, and (for `Signals`) trend slopes, transition scores, and phase confidences.
@@ -157,6 +161,8 @@ From the comparison window, click **Analyze exported range CSVs…** to open the
    - All analyses retain an `All FPS` aggregate. Dot plots show individual observations and a median line per FPS cohort; separate FPS-comparison tables report two-sided Mann-Whitney U tests when both cohorts have at least two observations.
 
 Each statistics table includes `All Vibrations` aggregates plus per-`Vibration` breakdowns, `All FPS` aggregates plus per-`FPS Group` results, descriptive statistics (`n`, mean, std, median, mode, min, max, `p05`, `p95`, `q25`, `q75`, IQR, variance, `cv_pct`), and matching reference boundary tables (`p05/p95`, `2sd`, `3sd`, `iqr`). Comparator reports continue to use the `All FPS` baseline by default.
+
+For `Cycle Detail` rows, analysis rebases `Cycle Start (s)` and `Cycle End (s)` to the earliest Phase 1 cycle start in each source file, device, and treatment profile. That first cycle starts at `0`; timestamps in later phases and vibrations retain their elapsed offset from it. Original range-export CSVs are not changed.
 
 Output folder layout:
 

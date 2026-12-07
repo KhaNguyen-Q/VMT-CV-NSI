@@ -12,6 +12,8 @@ Implementation:
     Device-Level: group (Treatment profile, Device number, Phase).
     Device-Variability: summarize_values(device means, population=True) plus
     each device's SD/Variance/IQR/CV%/Range -> every device weighted equally.
+    Cycle-detail timestamps are rebased to the first Phase 1 cycle per source
+    file, device, and treatment profile.
     Ends with comparator_config.generate_comparator_config.
 References:
     - pandas DataFrame.groupby: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html
@@ -56,6 +58,44 @@ INPUT_DIRECTORY = "Input_files"
 VISUALIZATION_DIRECTORY = "visualization"
 
 
+def _rebase_cycle_timestamps(data):
+    """Make each recording's first Phase 1 cycle start time zero."""
+    detail_mask = (
+        data["Record Type"].astype(str).str.strip().str.casefold()
+        == "cycle detail"
+    )
+    if not detail_mask.any():
+        return data
+
+    phase1_mask = (
+        data["Phase"].astype(str).str.strip().str.casefold() == "phase 1"
+    )
+    group_columns = ["Treatment profile", "Device number"]
+    if "Source File" in data.columns:
+        group_columns.append("Source File")
+
+    phase1_cycles = data.loc[detail_mask & phase1_mask]
+    anchors = phase1_cycles.groupby(
+        group_columns, dropna=False, sort=False
+    )["Cycle Start (s)"].min()
+
+    for keys, cycles in data.loc[detail_mask].groupby(
+        group_columns, dropna=False, sort=False
+    ):
+        anchor = anchors.get(keys)
+        if anchor is None or pd.isna(anchor):
+            raise ValueError(
+                "Cannot rebase cycle timestamps: a recording with cycle "
+                "details has no valid Phase 1 cycle start."
+            )
+        for column in ("Cycle Start (s)", "Cycle End (s)"):
+            data.loc[cycles.index, column] = (
+                data.loc[cycles.index, column] - anchor
+            )
+
+    return data
+
+
 def _analysis_rows(master_df):
     data = master_df.copy()
     if "Record Type" not in data:
@@ -83,7 +123,7 @@ def _analysis_rows(master_df):
         if column not in data:
             data[column] = float("nan")
         data[column] = pd.to_numeric(data[column], errors="coerce")
-    return data
+    return _rebase_cycle_timestamps(data)
 
 
 def _summary_rows(data):
