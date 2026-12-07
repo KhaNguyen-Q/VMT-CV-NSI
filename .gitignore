@@ -9,8 +9,35 @@ sample-videos/.
 sample-videos/
 
 test/
+tests/
+*tests/*/
+*test/*/
 
-*.csv
 *.json
+!data/json/detection_profiles.json
+!config.example.json
+!mapping.example.json
 *plots
+*\docs\Improvements.md
+*\docs\Stanalysisplan.md
+changes-week8.md
 
+*docs
+!docs/
+docs/*
+!docs/Statanalysisdoc.md
+
+data/csv/ProcessedData/
+data/csv/ProcessedData/**
+data/csv/ProcessedData/*
+data/csv/ProcessedData
+data/csv/ProcessedData.csv
+data/csv/ProcessedData.csv.gz
+data/csv/ProcessedData.csv.gz.part
+data/csv/ProcessedData.csv.gz.part.1
+data/csv/ProcessedData.csv.gz.part.2
+data/csv/ProcessedData.csv.gz.part.3
+data/csv/ProcessedData.csv.gz.part.4
+data/csv/ProcessedData.csv.gz.part.5
+
+*\WORKFLOW_CLEANUP_CANDIDATES.md

@@ -1,3 +1,25 @@
+"""
+Analysis panel: fit results and mm/pixel — SONIK QA Vision Tool
+
+Behaviour:
+    Shows fit parameters, FFT frequency, peak-to-peak and Tip L, and holds
+    the user-entered mm/pixel factor used for mm exports.
+Implementation:
+    AnalyzeWidget(QWidget): mm_per_pixel_spin (QDoubleSpinBox, 0..100,
+    6 decimals, default 0.0) -> mm_per_pixel_changed = pyqtSignal(float);
+    fit model selector (damped/simple); save_params -> data/json/parameters.json.
+Math:
+    x_mm = k * x_px ; tooltip suggests k ~ tip_mm / Tip L (px)
+    pinhole: k = Z / f_px , dk/k = dZ/Z
+References:
+    - Pinhole camera model: https://en.wikipedia.org/wiki/Pinhole_camera_model
+    - OpenCV camera calibration: https://docs.opencv.org/4.x/dc/dbb/tutorial_py_calibration.html
+Notes:
+    Default 0.0 means x_mm is left blank. The fixed 0.1 mm/px is only applied
+    in windows/range_csv_export.py (_PX_TO_MM) when no mm column exists.
+See: docs/SONIK QA Vision tool -codebase.md §4, 5, 15
+"""
+
 import os
 import math
 from PyQt5.QtCore import pyqtSignal, pyqtSlot
@@ -12,6 +34,8 @@ from PyQt5.QtWidgets import (
     QComboBox,
     QGroupBox,
     QHBoxLayout,
+    QVBoxLayout,
+    QSizePolicy,
 )
 from utils.utils import save_json, get_project_root
 
@@ -119,6 +143,10 @@ class AnalyzeWidget(QWidget):
         self.graph_time_start_spin.setRange(-1e9, 1e9)
         self.graph_time_start_spin.setSingleStep(0.1)
         self.graph_time_start_spin.setSuffix(" s")
+        self.graph_time_start_spin.setSizePolicy(
+            QSizePolicy.Ignored, QSizePolicy.Fixed
+        )
+        self.graph_time_start_spin.setMinimumWidth(110)
         self.graph_time_start_spin.setToolTip(
             "First time included in the exported graph."
         )
@@ -128,6 +156,10 @@ class AnalyzeWidget(QWidget):
         self.graph_time_end_spin.setRange(-1e9, 1e9)
         self.graph_time_end_spin.setSingleStep(0.1)
         self.graph_time_end_spin.setSuffix(" s")
+        self.graph_time_end_spin.setSizePolicy(
+            QSizePolicy.Ignored, QSizePolicy.Fixed
+        )
+        self.graph_time_end_spin.setMinimumWidth(110)
         self.graph_time_end_spin.setToolTip(
             "Last time included in the exported graph."
         )
@@ -163,75 +195,104 @@ class AnalyzeWidget(QWidget):
         )
 
     def create_layout(self):
-        layout = QGridLayout()
+        root_layout = QVBoxLayout()
+        root_layout.setContentsMargins(6, 4, 6, 4)
+        root_layout.setSpacing(5)
 
-        for row, (param_label, param_value_label) in enumerate(
-            zip(self.param_labels, self.param_value_labels)
-        ):
-            layout.addWidget(param_label, row, 0)
-            layout.addWidget(param_value_label, row, 1)
-
-        layout.addWidget(QLabel("Period T: "), 0, 2)
-        layout.addWidget(self.period_value_label, 0, 3)
-        layout.addWidget(QLabel("Fit f: "), 1, 2)
-        layout.addWidget(self.frequency_value_label, 1, 3)
-        layout.addWidget(QLabel("ω₀: "), 2, 2)
-        layout.addWidget(self.omega_nought_value_label, 2, 3)
-        layout.addWidget(QLabel("k/m (= ω₀²): "), 3, 2)
-        layout.addWidget(self.k_over_m_value_label, 3, 3)
-        layout.addWidget(QLabel("Axis: "), 4, 2)
-        layout.addWidget(self.axis_value_label, 4, 3)
-
-        layout.addWidget(QLabel("Equilibrium: "), 0, 4)
-        layout.addWidget(self.equilibrium_value_label, 0, 5)
-        layout.addWidget(QLabel("P2P (px): "), 1, 4)
-        layout.addWidget(self.p2p_px_label, 1, 5)
-        layout.addWidget(QLabel("P2P (mm): "), 2, 4)
-        layout.addWidget(self.p2p_mm_label, 2, 5)
-        layout.addWidget(QLabel("FFT f: "), 3, 4)
-        layout.addWidget(self.fft_freq_label, 3, 5)
-        layout.addWidget(QLabel("A (mm): "), 4, 4)
-        layout.addWidget(self.amp_mm_label, 4, 5)
-        layout.addWidget(QLabel("File FPS: "), 5, 4)
-        layout.addWidget(self.fps_value_label, 5, 5)
-        tip_l_label = QLabel("Tip L (px): ")
+        # Signal & tracking readouts
+        signal_group = QGroupBox("Signal & Tracking")
+        signal_layout = QGridLayout(signal_group)
+        signal_layout.setContentsMargins(6, 4, 6, 4)
+        signal_layout.setVerticalSpacing(2)
+        tip_l_label = QLabel("Tip L (px):")
         tip_l_label.setToolTip(self.tip_length_px_label.toolTip())
-        layout.addWidget(tip_l_label, 6, 4)
-        layout.addWidget(self.tip_length_px_label, 6, 5)
-        detect_l_label = QLabel("Detect L (px): ")
+        detect_l_label = QLabel("Detect L (px):")
         detect_l_label.setToolTip(self.tip_length_detect_px_label.toolTip())
-        layout.addWidget(detect_l_label, 7, 4)
-        layout.addWidget(self.tip_length_detect_px_label, 7, 5)
+        signal_rows = [
+            (QLabel("Axis:"), self.axis_value_label),
+            (QLabel("Equilibrium:"), self.equilibrium_value_label),
+            (QLabel("File FPS:"), self.fps_value_label),
+            (QLabel("Applied scale:"), self.time_scale_value_label),
+            (tip_l_label, self.tip_length_px_label),
+            (detect_l_label, self.tip_length_detect_px_label),
+            (QLabel("P2P (px):"), self.p2p_px_label),
+            (QLabel("P2P (mm):"), self.p2p_mm_label),
+            (QLabel("FFT f:"), self.fft_freq_label),
+            (QLabel("A (mm):"), self.amp_mm_label),
+        ]
+        for row, (label, value_widget) in enumerate(signal_rows):
+            signal_layout.addWidget(label, row, 0)
+            signal_layout.addWidget(value_widget, row, 1)
+        signal_layout.setColumnStretch(1, 1)
+        root_layout.addWidget(signal_group)
 
-        layout.addWidget(QLabel("mm/pixel: "), 5, 0)
-        layout.addWidget(self.mm_per_pixel_spin, 5, 1)
-        layout.addWidget(QLabel("Visual gain: "), 5, 2)
-        layout.addWidget(self.visual_gain_spin, 5, 3)
+        # Curve-fit parameters
+        fit_group = QGroupBox("Curve Fit")
+        fit_layout = QGridLayout(fit_group)
+        fit_layout.setContentsMargins(6, 4, 6, 4)
+        fit_layout.setVerticalSpacing(2)
+        fit_layout.addWidget(QLabel("Fit model:"), 0, 0)
+        fit_layout.addWidget(self.fit_model_combo, 0, 1)
+        fit_rows = list(zip(self.param_labels, self.param_value_labels)) + [
+            (QLabel("Period T:"), self.period_value_label),
+            (QLabel("Fit f:"), self.frequency_value_label),
+            (QLabel("ω₀:"), self.omega_nought_value_label),
+            (QLabel("k/m (= ω₀²):"), self.k_over_m_value_label),
+        ]
+        for row, (label, value_widget) in enumerate(fit_rows, start=1):
+            fit_layout.addWidget(label, row, 0)
+            fit_layout.addWidget(value_widget, row, 1)
+        fit_layout.setColumnStretch(1, 1)
+        root_layout.addWidget(fit_group)
 
-        layout.addWidget(QLabel("Time scale: "), 6, 0)
-        layout.addWidget(self.time_scale_spin, 6, 1)
-        layout.addWidget(QLabel("Applied scale: "), 6, 2)
-        layout.addWidget(self.time_scale_value_label, 6, 3)
+        # Calibration & display controls
+        calibration_group = QGroupBox("Calibration & Display")
+        calibration_layout = QGridLayout(calibration_group)
+        calibration_layout.setContentsMargins(6, 4, 6, 4)
+        calibration_layout.setVerticalSpacing(2)
+        calibration_rows = [
+            (QLabel("mm/pixel:"), self.mm_per_pixel_spin),
+            (QLabel("Visual gain:"), self.visual_gain_spin),
+            (QLabel("Time scale:"), self.time_scale_spin),
+        ]
+        for row, (label, control) in enumerate(calibration_rows):
+            calibration_layout.addWidget(label, row, 0)
+            calibration_layout.addWidget(control, row, 1)
+        calibration_layout.setColumnStretch(1, 1)
+        root_layout.addWidget(calibration_group)
 
-        layout.addWidget(QLabel("Fit model: "), 7, 0)
-        layout.addWidget(self.fit_model_combo, 7, 1, 1, 2)
-
+        # Graph export time range
         graph_range_group = QGroupBox("Graph time range")
-        graph_range_layout = QHBoxLayout(graph_range_group)
-        graph_range_layout.addWidget(QLabel("Start:"))
-        graph_range_layout.addWidget(self.graph_time_start_spin)
-        graph_range_layout.addWidget(QLabel("End:"))
-        graph_range_layout.addWidget(self.graph_time_end_spin)
-        layout.addWidget(graph_range_group, 8, 0, 1, 6)
+        graph_range_layout = QGridLayout(graph_range_group)
+        graph_range_layout.setContentsMargins(6, 4, 6, 4)
+        graph_range_layout.setVerticalSpacing(2)
+        graph_range_layout.addWidget(QLabel("Start:"), 0, 0)
+        graph_range_layout.addWidget(self.graph_time_start_spin, 0, 1)
+        graph_range_layout.addWidget(QLabel("End:"), 1, 0)
+        graph_range_layout.addWidget(self.graph_time_end_spin, 1, 1)
+        graph_range_layout.setColumnStretch(1, 1)
+        root_layout.addWidget(graph_range_group)
 
-        layout.addWidget(self.curve_fit_button, 9, 0)
-        layout.addWidget(self.save_button, 9, 1)
-        layout.addWidget(self.export_csv_button, 9, 2)
-        layout.addWidget(self.export_graph_button, 9, 3)
-        layout.addWidget(self.zero_y_button, 9, 4)
-        layout.addWidget(self.peak_to_peak_button, 9, 5)
+        root_layout.addStretch(1)
+        self.setLayout(root_layout)
 
-        self.setLayout(layout)
+        # Separate compact action bar so AppWindow can dock it beneath the graph
+        # while this widget lives inside the toggleable metadata side tab.
+        self.action_bar = QWidget()
+        action_layout = QHBoxLayout(self.action_bar)
+        action_layout.setContentsMargins(0, 0, 0, 0)
+        action_layout.setSpacing(6)
+        action_layout.addWidget(self.curve_fit_button)
+        action_layout.addWidget(self.save_button)
+        action_layout.addWidget(self.export_csv_button)
+        action_layout.addWidget(self.export_graph_button)
+        action_layout.addWidget(self.zero_y_button)
+        action_layout.addWidget(self.peak_to_peak_button)
+
+    def setEnabled(self, enabled):
+        super().setEnabled(enabled)
+        if hasattr(self, "action_bar") and self.action_bar is not None:
+            self.action_bar.setEnabled(enabled)
 
     def connect_buttons(self):
         self.curve_fit_button.clicked.connect(self.trigger_analysis)

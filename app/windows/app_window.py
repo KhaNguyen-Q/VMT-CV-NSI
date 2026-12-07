@@ -1,3 +1,34 @@
+"""
+Tracking window: ROI, live plot, quick oscillator fit — SONIK QA Vision Tool
+
+Behaviour:
+    Main window: load video, set ROI, run tracking, live position plot,
+    zero to mean, "Estimate" oscillator fit + FFT, CSV/PNG export.
+Implementation:
+    select_roi: cv2.selectROI on a preview scaled by
+        min(1, 1000/W, 650/H), mapped back to source px; ROI < 8 px rejected.
+    fit_data_point: scipy.optimize.curve_fit(underdamped_harmonic_oscillator
+        or simple_harmonic_oscillator, p0=[0.5*ptp, 0.05, 2*pi*f_fft, 0, mean],
+        bounds from utils/contansts.py, maxfev=5000, ftol=1e-6). Bounds =>
+        SciPy uses the 'trf' method.
+    Analytics: utils.peak_to_peak, utils.dominant_fft_frequency.
+    zero_position_to_mean subtracts mean(y). convert_cv_qt: BGR ndarray ->
+        QPixmap. Plots: pyqtgraph; PNG export: utils/plot_export.py.
+Math:
+    x(t) = A*exp(-gamma*t)*cos(w*t + phi) + C     (damped)
+    x(t) = A*cos(w*t + phi) + C                   (simple)
+    gamma = zeta*w_n ; w = w_n*sqrt(1 - zeta^2)
+References:
+    - scipy curve_fit: https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.curve_fit.html
+    - Harmonic oscillator: https://en.wikipedia.org/wiki/Harmonic_oscillator
+    - Damping: https://en.wikipedia.org/wiki/Damping
+    - OpenCV HighGUI (selectROI): https://docs.opencv.org/4.x/d7/dfc/group__highgui.html
+Notes:
+    One damped model cannot describe SONIK's three phases; use the
+    comparison window's phase-aware analysis for QA numbers.
+See: docs/SONIK QA Vision tool -codebase.md §2, 5, 15
+"""
+
 from PyQt5 import QtGui
 from PyQt5.QtWidgets import (
     QWidget,
@@ -6,13 +37,19 @@ from PyQt5.QtWidgets import (
     QPushButton,
     QFileDialog,
     QComboBox,
-    QInputDialog,
     QHBoxLayout,
     QSplitter,
     QMessageBox,
     QSpinBox,
+    QVBoxLayout,
+    QScrollArea,
+    QFrame,
+    QSizePolicy,
+    QStyle,
+    QStyleOptionButton,
+    QStylePainter,
 )
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, QRect, QSize
 from PyQt5.QtGui import QPixmap, QColor
 import pyqtgraph as pg
 import os
@@ -51,8 +88,43 @@ from utils.contansts import (
 project_root = get_project_root(os.path.dirname(os.path.abspath(__file__)))
 
 
+class _SideTabButton(QPushButton):
+    """Vertical right-edge tab button that toggles the metadata side panel."""
+
+    def __init__(self, text="", parent=None):
+        super().__init__(text, parent)
+        self.setCheckable(True)
+        self.setFixedWidth(28)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        return QSize(28, max(120, hint.width()))
+
+    def paintEvent(self, _event):
+        painter = QStylePainter(self)
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        label = option.text
+        option.text = ""
+        painter.drawControl(QStyle.CE_PushButton, option)
+        painter.save()
+        painter.translate(self.width() / 2.0, self.height() / 2.0)
+        painter.rotate(-90)
+        rect = QRect(
+            -self.height() // 2,
+            -self.width() // 2,
+            self.height(),
+            self.width(),
+        )
+        painter.drawText(rect, Qt.AlignCenter, label)
+        painter.restore()
+
+
 class AppWindow(QWidget):
     PLOT_UPDATE_EVERY = 10
+    DEFAULT_FRAME_WIDTH = 1920
+    DEFAULT_FRAME_HEIGHT = 1080
 
     def __init__(self):
         super().__init__()
@@ -74,13 +146,13 @@ class AppWindow(QWidget):
         self._estimate_done = False
         self.thread = None
         self._hsv_tip_slot = None
-        self.selected_display_option = "Image Contours"
+        self.selected_display_option = "Mask"
         self.selected_mask_option = "Tip Color (Red/Blue)"
-        self.selected_motion_axis = "x"
+        self.selected_motion_axis = "y"
         self.draw_params = True
         self.roi = None  # (x, y, w, h) or None
-        self._frame_width = 0
-        self._frame_height = 0
+        self._frame_width = self.DEFAULT_FRAME_WIDTH
+        self._frame_height = self.DEFAULT_FRAME_HEIGHT
         self._compare_window = None
 
         self.create_buttons()
@@ -90,7 +162,8 @@ class AppWindow(QWidget):
         self.create_analyze_widget()
 
         self.create_layout()
-        self.setFixedWidth(self.disply_width)
+        self.setMinimumSize(960, 620)
+        self.resize(self.disply_width, self.display_height)
 
     def create_buttons(self):
         self.run_button = QPushButton("Run", self)
@@ -104,15 +177,6 @@ class AppWindow(QWidget):
         self.select_file_button = QPushButton("Select Video", self)
         self.select_file_button.clicked.connect(self.select_video_file)
 
-        self.webcam_button = QPushButton("Webcam", self)
-        self.webcam_button.clicked.connect(self.webcam_selection)
-
-        self.draw_param_button = QPushButton("Hide Param", self)
-        self.draw_param_button.clicked.connect(self.draw_param_selection)
-
-        self.url_button = QPushButton("URL", self)
-        self.url_button.clicked.connect(self.url_submission)
-
         self.roi_button = QPushButton("Set ROI", self)
         self.roi_button.clicked.connect(self.select_roi)
         self.roi_button.setEnabled(False)
@@ -122,36 +186,34 @@ class AppWindow(QWidget):
 
         self.display_options = QComboBox(self)
         self.display_options.addItems(["Image Contours", "Main Video", "Mask"])
+        self.display_options.setCurrentText("Mask")
         self.display_options.currentTextChanged.connect(self.display_selection_changed)
-
-        self.mask_options = QComboBox(self)
-        self.mask_options.addItems(
-            ["Tip Color (Red/Blue)", "Edge Detection", "Circle Detection"]
-        )
-        self.mask_options.currentTextChanged.connect(self.mask_selection_changed)
 
         self.axis_options = QComboBox(self)
         self.axis_options.addItems(["Horizontal (x)", "Vertical (y)"])
+        self.axis_options.setCurrentText("Vertical (y)")
         self.axis_options.currentTextChanged.connect(self.axis_selection_changed)
 
         self.frame_width_spin = QSpinBox(self)
         self.frame_width_spin.setRange(0, 16000)
-        self.frame_width_spin.setValue(0)
+        self.frame_width_spin.setValue(self.DEFAULT_FRAME_WIDTH)
         self.frame_width_spin.setToolTip(
-            "Full-frame video width (px). Auto-filled from the file; "
-            "edit before Run — used for Tip L / position scale (detect → full)."
+            "Full-frame video width (px). Defaults to 1920; edit before Run "
+            "if needed — used for Tip L / position scale (detect → full)."
         )
         self.frame_height_spin = QSpinBox(self)
         self.frame_height_spin.setRange(0, 16000)
-        self.frame_height_spin.setValue(0)
+        self.frame_height_spin.setValue(self.DEFAULT_FRAME_HEIGHT)
         self.frame_height_spin.setToolTip(
-            "Full-frame video height (px). Auto-filled from the file; "
-            "edit before Run — used for Tip L / position scale (detect → full)."
+            "Full-frame video height (px). Defaults to 1080; edit before Run "
+            "if needed — used for Tip L / position scale (detect → full)."
         )
 
     def create_labels(self):
         self.video_label = QLabel("No video selected", self)
         self.video_label.setAlignment(Qt.AlignCenter)
+        self.video_label.setMinimumSize(240, 180)
+        self.video_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.video_label.setStyleSheet(
             "font-size: 24px; background-color: black; color: white;"
         )
@@ -163,6 +225,7 @@ class AppWindow(QWidget):
             title="Position vs time",
             viewBox=GraphViewBox(),
         )
+        self.graph_view_box = self.plot.getViewBox()
         self.graph_layout.setToolTip(
             "Wheel: zoom both axes | Ctrl+wheel/right-drag: X axis | "
             "Shift+wheel/right-drag: Y axis | Left-drag: pan"
@@ -261,18 +324,14 @@ class AppWindow(QWidget):
         button_layout.addWidget(self.run_button)
         button_layout.addWidget(self.stop_button)
         button_layout.addWidget(self.select_file_button)
-        button_layout.addWidget(self.webcam_button)
-        button_layout.addWidget(self.url_button)
         button_layout.addWidget(self.roi_button)
         button_layout.addWidget(self.clear_roi_button)
         button_layout.addWidget(self.display_options)
-        button_layout.addWidget(self.mask_options)
         button_layout.addWidget(self.axis_options)
         button_layout.addWidget(QLabel("Frame W:"))
         button_layout.addWidget(self.frame_width_spin)
-        button_layout.addWidget(QLabel("H:"))
+        button_layout.addWidget(QLabel("Frame H:"))
         button_layout.addWidget(self.frame_height_spin)
-        button_layout.addWidget(self.draw_param_button)
         self.compare_button = QPushButton("Compare…", self)
         self.compare_button.setToolTip(
             "Open a separate window to overlay two exported tracking CSVs."
@@ -280,30 +339,106 @@ class AppWindow(QWidget):
         self.compare_button.clicked.connect(self.open_compare_window)
         button_layout.addWidget(self.compare_button)
 
-        video_graph_splitter = QSplitter(Qt.Horizontal)
-        video_graph_splitter.addWidget(self.video_label)
-        video_graph_splitter.addWidget(self.graph_layout)
-        video_graph_splitter.setSizes(
-            [int(self.display_height * 0.4), int(self.display_height * 0.6)]
+        graph_container = QWidget()
+        graph_container_layout = QVBoxLayout(graph_container)
+        graph_container_layout.setContentsMargins(0, 0, 0, 0)
+        graph_container_layout.setSpacing(4)
+        graph_container_layout.addWidget(self.graph_layout, stretch=1)
+
+        graph_navigation_layout = QHBoxLayout()
+        graph_navigation_layout.setContentsMargins(0, 0, 0, 0)
+        self.graph_left_button = QPushButton("◀", self)
+        self.graph_right_button = QPushButton("▶", self)
+        self.graph_up_button = QPushButton("▲", self)
+        self.graph_down_button = QPushButton("▼", self)
+        for button in (
+            self.graph_left_button,
+            self.graph_right_button,
+            self.graph_up_button,
+            self.graph_down_button,
+        ):
+            button.setFixedSize(28, 24)
+        self.graph_left_button.clicked.connect(lambda: self.pan_graph("left"))
+        self.graph_right_button.clicked.connect(lambda: self.pan_graph("right"))
+        self.graph_up_button.clicked.connect(lambda: self.pan_graph("up"))
+        self.graph_down_button.clicked.connect(lambda: self.pan_graph("down"))
+        graph_navigation_layout.addStretch()
+        graph_navigation_layout.addWidget(self.graph_left_button)
+        graph_navigation_layout.addWidget(self.graph_up_button)
+        graph_navigation_layout.addWidget(self.graph_down_button)
+        graph_navigation_layout.addWidget(self.graph_right_button)
+        graph_navigation_layout.addStretch()
+        graph_container_layout.addLayout(graph_navigation_layout)
+        graph_container_layout.addWidget(self.analyze_widget.action_bar)
+
+        left_pane = QWidget()
+        left_pane_layout = QVBoxLayout(left_pane)
+        left_pane_layout.setContentsMargins(0, 0, 0, 0)
+        left_pane_layout.setSpacing(6)
+        left_pane_layout.addWidget(self.video_label, stretch=1)
+        left_pane_layout.addWidget(self.hsv_slider, stretch=0)
+
+        self._metadata_drawer_width = 300
+        self.metadata_drawer = QScrollArea(self)
+        self.metadata_drawer.setWidgetResizable(True)
+        self.metadata_drawer.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.metadata_drawer.setFrameShape(QFrame.StyledPanel)
+        self.metadata_drawer.setMinimumWidth(260)
+        self.metadata_drawer.setWidget(self.analyze_widget)
+        self.metadata_drawer.setVisible(False)
+
+        self.main_splitter = QSplitter(Qt.Horizontal)
+        self.main_splitter.addWidget(left_pane)
+        self.main_splitter.addWidget(graph_container)
+        self.main_splitter.addWidget(self.metadata_drawer)
+        self.main_splitter.setStretchFactor(0, 2)
+        self.main_splitter.setStretchFactor(1, 3)
+        self.main_splitter.setStretchFactor(2, 0)
+        self.main_splitter.setSizes(
+            [int(self.disply_width * 0.38), int(self.disply_width * 0.62), 0]
         )
 
-        slider_analyze_splitter = QSplitter(Qt.Horizontal)
-        slider_analyze_splitter.addWidget(self.hsv_slider)
-        slider_analyze_splitter.addWidget(self.analyze_widget)
-        slider_analyze_splitter.setSizes(
-            [int(self.display_height * 0.4), int(self.display_height * 0.6)]
+        self.metadata_tab_button = _SideTabButton("◀  Metadata", self)
+        self.metadata_tab_button.setToolTip(
+            "Show or hide the metadata, fit parameters, and calibration side panel."
         )
+        self.metadata_tab_button.toggled.connect(self.toggle_metadata_panel)
+
+        content_layout = QHBoxLayout()
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(4)
+        content_layout.addWidget(self.main_splitter, stretch=1)
+        content_layout.addWidget(self.metadata_tab_button, stretch=0)
 
         grid_layout = QGridLayout()
         grid_layout.addLayout(button_layout, 0, 0)
         grid_layout.addWidget(self.roi_status_label, 1, 0)
-        grid_layout.addWidget(video_graph_splitter, 2, 0)
-        grid_layout.addWidget(slider_analyze_splitter, 3, 0)
+        grid_layout.addLayout(content_layout, 2, 0)
         grid_layout.setRowStretch(0, 0)
         grid_layout.setRowStretch(1, 0)
         grid_layout.setRowStretch(2, 1)
-        grid_layout.setRowStretch(3, 0)
         self.setLayout(grid_layout)
+
+    def toggle_metadata_panel(self, visible):
+        visible = bool(visible)
+        sizes = self.main_splitter.sizes()
+        if not visible and len(sizes) == 3 and sizes[2] > 0:
+            self._metadata_drawer_width = sizes[2]
+
+        self.metadata_drawer.setVisible(visible)
+        self.metadata_tab_button.setText(
+            "▶  Metadata" if visible else "◀  Metadata"
+        )
+
+        total = sum(sizes) if sum(sizes) > 0 else max(1, self.width() - 40)
+        left_w = sizes[0] if len(sizes) == 3 and sizes[0] > 0 else int(total * 0.38)
+        if visible:
+            drawer_w = min(max(260, self._metadata_drawer_width), max(260, int(total * 0.35)))
+            graph_w = max(240, total - left_w - drawer_w)
+            self.main_splitter.setSizes([left_w, graph_w, drawer_w])
+        else:
+            graph_w = max(240, total - left_w)
+            self.main_splitter.setSizes([left_w, graph_w, 0])
 
     def open_compare_window(self):
         if self._compare_window is None:
@@ -312,53 +447,31 @@ class AppWindow(QWidget):
         self._compare_window.raise_()
         self._compare_window.activateWindow()
 
-    @pyqtSlot()
-    def url_submission(self):
-        dialog = QInputDialog()
-        dialog.setInputMode(QInputDialog.TextInput)
-        dialog.setWindowTitle("Submit video URL")
-        dialog.setLabelText("URL:")
-        dialog.setTextValue("")
-        dialog.resize(400, 200)
+    def pan_graph(self, direction):
+        x_range, y_range = self.graph_view_box.viewRange()
+        x_span = x_range[1] - x_range[0]
+        y_span = y_range[1] - y_range[0]
+        x_shift = x_span * 0.1
+        y_shift = y_span * 0.1
 
-        pressed = dialog.exec_()
+        if direction == "left":
+            x_range = (x_range[0] - x_shift, x_range[1] - x_shift)
+        elif direction == "right":
+            x_range = (x_range[0] + x_shift, x_range[1] + x_shift)
+        elif direction == "up":
+            y_range = (y_range[0] + y_shift, y_range[1] + y_shift)
+        elif direction == "down":
+            y_range = (y_range[0] - y_shift, y_range[1] - y_shift)
 
-        if pressed == QInputDialog.Accepted:
-            self.video_path = dialog.textValue()
-            self._probe_and_set_frame_size(self.video_path)
-            self.video_label.setText("Video Url Submitted\nSet Frame W/H if needed, then Run")
-            self.video_label.adjustSize()
-            self.run_button.setEnabled(True)
-            self.roi_button.setEnabled(True)
-
-    @pyqtSlot()
-    def webcam_selection(self):
-        self.video_path = 0
-        self._probe_and_set_frame_size(0)
-        self.video_label.setText("Webcam selected\nConfirm Frame W/H, then Run")
-        self.video_label.adjustSize()
-        self.run_button.setEnabled(True)
-        self.roi_button.setEnabled(True)
-
-    @pyqtSlot()
-    def draw_param_selection(self):
-        self.draw_params = not self.draw_params
-        self.draw_param_button.setText(
-            "Hide Param" if self.draw_params else "Draw Params"
+        self.graph_view_box.setRange(
+            xRange=x_range,
+            yRange=y_range,
+            padding=0,
         )
 
-    def _probe_and_set_frame_size(self, video_path):
-        """Read container frame size and fill Frame W/H (editable before Run)."""
-        cap = cv2.VideoCapture(video_path)
-        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
-        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
-        if w < 8 or h < 8:
-            ret, frame = cap.read()
-            if ret and frame is not None:
-                h, w = frame.shape[:2]
-        cap.release()
-        self._frame_width = max(0, int(w))
-        self._frame_height = max(0, int(h))
+    def _set_default_frame_size(self):
+        self._frame_width = self.DEFAULT_FRAME_WIDTH
+        self._frame_height = self.DEFAULT_FRAME_HEIGHT
         self.frame_width_spin.setValue(self._frame_width)
         self.frame_height_spin.setValue(self._frame_height)
 
@@ -378,11 +491,11 @@ class AppWindow(QWidget):
 
         if file_name:
             self.video_path = file_name
-            self._probe_and_set_frame_size(file_name)
+            self._set_default_frame_size()
             self.video_label.setText(
                 f"{os.path.basename(file_name)} selected\n"
                 f"Frame {self.frame_width_spin.value()}×{self.frame_height_spin.value()} "
-                "(edit if wrong) → Set ROI (optional) → Run"
+                "(edit if needed) → Set ROI (optional) → Run"
             )
             self.video_label.adjustSize()
             self.run_button.setEnabled(True)
@@ -506,12 +619,8 @@ class AppWindow(QWidget):
     def update_button_states(self, running):
         self.run_button.setEnabled(not running and self.video_path is not None)
         self.select_file_button.setEnabled(not running)
-        self.webcam_button.setEnabled(not running)
         self.display_options.setEnabled(not running)
-        self.mask_options.setEnabled(not running)
         self.axis_options.setEnabled(not running)
-        self.url_button.setEnabled(not running)
-        self.draw_param_button.setEnabled(not running)
         self.roi_button.setEnabled(not running and self.video_path is not None)
         self.clear_roi_button.setEnabled(not running)
         self.frame_width_spin.setEnabled(not running)
@@ -555,7 +664,7 @@ class AppWindow(QWidget):
                     self,
                     "Frame size",
                     "Set Frame W and Frame H (full video resolution in pixels) "
-                    "before Run. Select a video to auto-fill, then edit if needed.",
+                    "before Run. Defaults are 1920×1080; edit if needed.",
                 )
                 return
 
@@ -619,9 +728,6 @@ class AppWindow(QWidget):
 
     def display_selection_changed(self, selected_option):
         self.selected_display_option = selected_option
-
-    def mask_selection_changed(self, selected_option):
-        self.selected_mask_option = selected_option
 
     def axis_selection_changed(self, selected_option):
         self.selected_motion_axis = "y" if "Vertical" in selected_option else "x"
@@ -944,8 +1050,6 @@ class AppWindow(QWidget):
         saved = []
         if csv_path:
             saved.append(f"CSV:\n{csv_path}")
-        if png_path:
-            saved.append(f"PNG:\n{png_path}")
         detail = "\n".join(saved) if saved else "No files saved."
         QMessageBox.information(
             self,

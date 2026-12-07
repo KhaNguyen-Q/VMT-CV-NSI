@@ -1,39 +1,93 @@
-"""Experimental overlay of two exported tracking CSVs. Does not touch the live plot."""
+"""Experimental overlay of two exported tracking CSVs. Does not touch the live plot.
+
+Comparison workspace — SONIK QA Vision Tool
+
+Behaviour:
+    Overlays a baseline and a new tracking CSV, aligns them, flags outliers,
+    runs Auto Detect (FSM or Signals), lets the user mark/smooth phases, and
+    launches range export and reports. Original data is never modified.
+Implementation:
+    _read_tracking_csv -> dict {name, path, time_s, px, mm, extrema_only}.
+    estimate_phase_offset: brute-force lag in [-1/f_dom, +1/f_dom] (<= 401
+        lags), np.interp onto <= 2000-pt grid, normalised dot product.
+    comparison_outliers: scipy.ndimage.percentile_filter (P90 - P10, ~1 s).
+    behavior_outliers(n_sigmas=3.0): per-phase peak-to-peak and Phase 2
+        cycle count vs baseline mean/SD.
+    _smooth_phase_segment: Phase 1 harmonic least squares (np.linalg.lstsq,
+        <= 3 harmonics, rescaled to baseline p2p); Phase 2/3
+        scipy.signal.savgol_filter(polyorder=2); linear edge cross-fade.
+    _auto_detect_phases -> automation.detect_phase_ranges_with_auto_refinement
+        on the baseline px series.
+Math:
+    tau = argmax over lag of corr(y_b - mean, y_c(t - tau) - mean)
+    review: |r| > max(0.25*s_loc, 0.075*s_glob)
+    strong: |r| > max(0.40*s_loc, 0.15*s_glob) for >= 3 samples and >= 0.05 s
+    amplitude review/strong: |A - mu| > max(2*sd, 5%mu) / max(3*sd, 10%mu)
+    y_hat = a0 + sum_h [a_h cos(h*phi) + b_h sin(h*phi)],
+        phi = 2*pi*n_cyc*(t - t0)/(t1 - t0)
+References:
+    - Cross-correlation: https://en.wikipedia.org/wiki/Cross-correlation
+    - scipy percentile_filter: https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.percentile_filter.html
+    - Savitzky-Golay filter: https://en.wikipedia.org/wiki/Savitzky%E2%80%93Golay_filter
+    - numpy lstsq: https://numpy.org/doc/stable/reference/generated/numpy.linalg.lstsq.html
+    - Fourier series: https://en.wikipedia.org/wiki/Fourier_series
+Notes:
+    mm is used only when both series have finite mm values.
+See: docs/SONIK QA Vision tool -codebase.md §9
+"""
 
 import csv
-from io import BytesIO
 import os
 
 import matplotlib
 
 matplotlib.use("Agg")
-from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.figure import Figure
 import numpy as np
 import pyqtgraph as pg
-from docx import Document
-from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
-from docx.shared import Inches
 from scipy.ndimage import percentile_filter
 from scipy.signal import savgol_filter
 from PyQt5.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
+    QDialog,
     QFileDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMessageBox,
     QPushButton,
+    QPlainTextEdit,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
+    QDialogButtonBox,
 )
+
+try:
+    from automation.detection_profiles import (
+        default_profiles_path,
+        default_treatment_profiles,
+        load_treatment_profiles,
+        save_treatment_profiles,
+    )
+    from automation.phase_detector import detect_phase_ranges_with_auto_refinement
+    from automation.signal_features import resample_extrema_signal
+except ModuleNotFoundError:
+    from app.automation.detection_profiles import (
+        default_profiles_path,
+        default_treatment_profiles,
+        load_treatment_profiles,
+        save_treatment_profiles,
+    )
+    from app.automation.phase_detector import detect_phase_ranges_with_auto_refinement
+    from app.automation.signal_features import resample_extrema_signal
+try:
+    from windows.treatment_profile_dialog import TreatmentProfileDialog
+except ModuleNotFoundError:
+    from app.windows.treatment_profile_dialog import TreatmentProfileDialog
 
 from utils.utils import (
     dominant_fft_frequency,
@@ -41,9 +95,30 @@ from utils.utils import (
     get_project_root,
 )
 from windows.graph_viewbox import GraphViewBox
+from windows.report_export import (
+    ReportExportButton,
+    _peak_to_peak_stats,
+    _phase_weight,
+    _series_position,
+)
+from windows.report_metadata_dialog import ReportMetadataDialog
+from windows.range_analysis_window import RangeAnalysisWindow
+try:
+    from windows.baseline_selection_dialog import BaselineSelectionDialog
+except ModuleNotFoundError:
+    from app.windows.baseline_selection_dialog import BaselineSelectionDialog
+from windows.range_csv_export import (
+    available_phases,
+    ranges_for_phase,
+    tagged_cycle_count,
+    write_range_export_csv,
+)
+try:
+    from analysis.comparator import load_range_comparison_csv
+except ModuleNotFoundError:
+    from app.analysis.comparator import load_range_comparison_csv
 
 _project_root = get_project_root(os.path.dirname(os.path.abspath(__file__)))
-_PX_TO_MM = 1.0 / 10.0
 
 
 def _read_tracking_csv(path):
@@ -68,6 +143,7 @@ def _read_tracking_csv(path):
     times = []
     px = []
     mm = []
+    labels = []
     for row in rows:
         t = _to_float(row.get("time_s"))
         if t is None:
@@ -75,6 +151,7 @@ def _read_tracking_csv(path):
         times.append(t)
         px.append(_to_float(row.get(px_col)) if px_col else None)
         mm.append(_to_float(row.get(mm_col)) if mm_col else None)
+        labels.append((row.get("label") or "").strip().casefold())
     if len(times) < 2:
         raise ValueError("CSV needs at least two numeric time samples")
 
@@ -86,12 +163,21 @@ def _read_tracking_csv(path):
     mm_arr = np.asarray(
         [np.nan if value is None else value for value in mm], dtype=float
     )[order]
+    labels = np.asarray(labels)[order]
+    extrema_only = (
+        px_col == "position_px"
+        and np.isfinite(px_arr).all()
+        and len(labels) >= 8
+        and np.isin(labels, ("top", "bottom")).all()
+        and np.all(labels[1:] != labels[:-1])
+    )
     return {
         "name": os.path.splitext(os.path.basename(path))[0],
         "path": path,
         "time_s": times,
         "px": px_arr,
         "mm": mm_arr,
+        "extrema_only": bool(extrema_only),
     }
 
 
@@ -128,78 +214,6 @@ def _read_peak_to_peak_csv(path):
     }
 
 
-def _peak_to_peak_stats(extrema, start_s, end_s):
-    rows = [
-        row
-        for row in extrema
-        if start_s <= row["time_s"] <= end_s
-        and row["label"] in ("top", "bottom")
-    ]
-    complete_amplitudes = []
-    previous_extremum = None
-    for row in extrema:
-        if row["label"] not in ("top", "bottom"):
-            continue
-        if (
-            row["peak_to_peak_px"] is not None
-            and previous_extremum is not None
-            and previous_extremum["label"] != row["label"]
-            and start_s <= previous_extremum["time_s"] <= end_s
-            and start_s <= row["time_s"] <= end_s
-        ):
-            complete_amplitudes.append(row["peak_to_peak_px"])
-        previous_extremum = row
-
-    amplitudes = np.asarray(complete_amplitudes, dtype=float)
-    if amplitudes.size > 2:
-        keep = np.asarray(
-            [
-                amplitude
-                >= 0.5
-                * np.median(np.delete(amplitudes, index))
-                for index, amplitude in enumerate(amplitudes)
-            ],
-            dtype=bool,
-        )
-        amplitudes = amplitudes[keep]
-    top_count = sum(row["label"] == "top" for row in rows)
-    bottom_count = sum(row["label"] == "bottom" for row in rows)
-    return {
-        "rows": rows,
-        "cycle_count": min(top_count, bottom_count),
-        "sample_count": int(amplitudes.size),
-        "amplitudes": amplitudes.tolist(),
-        "mean": float(np.mean(amplitudes)) if amplitudes.size else None,
-        "std": (
-            float(np.std(amplitudes, ddof=1 if amplitudes.size > 1 else 0))
-            if amplitudes.size
-            else None
-        ),
-    }
-
-
-def _cycle_period_stats(extrema, start_s, end_s):
-    peak_times = np.asarray(
-        [
-            row["time_s"]
-            for row in extrema
-            if start_s <= row["time_s"] <= end_s and row["label"] == "top"
-        ],
-        dtype=float,
-    )
-    periods = np.diff(peak_times)
-    return {
-        "periods": periods.tolist(),
-        "mean": float(np.mean(periods)) if periods.size else None,
-        "std": (
-            float(np.std(periods, ddof=1 if periods.size > 1 else 0))
-            if periods.size
-            else None
-        ),
-        "sample_count": int(periods.size),
-    }
-
-
 def _detected_extrema(series):
     mask = np.isfinite(series["time_s"]) & np.isfinite(series["px"])
     times = series["time_s"][mask]
@@ -216,235 +230,6 @@ def _detected_extrema(series):
     }
 
 
-def _evaluate_cycle_checks(phase_key, cycle_checks):
-    baseline_counts = [
-        check["baseline"]
-        for check in cycle_checks
-        if check["baseline"] is not None
-    ]
-    phase2_mean = (
-        float(np.mean(baseline_counts))
-        if phase_key == "phase_2" and baseline_counts
-        else None
-    )
-    phase2_std = (
-        float(np.std(baseline_counts, ddof=1))
-        if phase_key == "phase_2" and len(baseline_counts) >= 2
-        else None
-    )
-    results = []
-    for check in cycle_checks:
-        result = {
-            "check": check,
-            "status": "INCONCLUSIVE",
-            "expected": None,
-            "difference": None,
-            "deviations": None,
-            "baseline_mean": phase2_mean,
-            "baseline_std": phase2_std,
-        }
-        observed = check["observed"]
-        if phase_key == "phase_1":
-            expected = check["expected"]
-            result["expected"] = expected
-            if expected is not None and observed is not None:
-                result["difference"] = abs(observed - expected)
-                result["status"] = (
-                    "REVIEW" if result["difference"] >= 2 else "PASS"
-                )
-        elif phase_key == "phase_2":
-            if phase2_mean is not None and phase2_std is not None:
-                if observed is not None:
-                    difference = abs(observed - phase2_mean)
-                    deviations = (
-                        0.0
-                        if difference == 0
-                        else float("inf")
-                        if phase2_std == 0
-                        else difference / phase2_std
-                    )
-                    result["difference"] = difference
-                    result["deviations"] = deviations
-                    result["status"] = (
-                        "FAIL"
-                        if difference >= 20
-                        else "REVIEW"
-                        if deviations > 2
-                        else "PASS"
-                    )
-            if check["baseline"] is None:
-                result["status"] = "INCONCLUSIVE"
-        results.append(result)
-
-    unresolved = []
-    if phase_key == "phase_2" and len(baseline_counts) < 2:
-        unresolved.append(
-            "Phase 2 cycle counts: at least two selected baseline ranges are "
-            "needed to calculate the baseline mean and sample standard deviation."
-        )
-    for result in results:
-        check = result["check"]
-        if phase_key == "phase_1" and result["expected"] is None:
-            unresolved.append(
-                f"Phase 1 range {check['start_s']:.3f}-{check['end_s']:.3f} s: "
-                "could not determine the expected cycle count."
-            )
-        elif check["observed"] is None:
-            unresolved.append(
-                f"{phase_key.replace('_', ' ').title()} range "
-                f"{check['start_s']:.3f}-{check['end_s']:.3f} s: "
-                "could not determine the comparison cycle count."
-            )
-        if phase_key == "phase_2" and check["baseline"] is None:
-            unresolved.append(
-                f"Phase 2 range {check['start_s']:.3f}-{check['end_s']:.3f} s: "
-                "could not determine the baseline cycle count."
-            )
-    return results, unresolved
-
-
-def _assess_baseline_specifications(
-    phase_data, compare_loaded, sigma=3.0
-):
-    failures = []
-    reviews = []
-    unresolved = []
-    if not compare_loaded:
-        return "INCONCLUSIVE", ["Comparison tracking data was not loaded."]
-
-    for label, data in phase_data.items():
-        _phase_key, weight = _phase_weight(label)
-        if weight <= 0:
-            continue
-        cycle_checks = data["cycle_checks"]
-        cycle_results, cycle_unresolved = _evaluate_cycle_checks(
-            _phase_key, cycle_checks
-        )
-        unresolved.extend(cycle_unresolved)
-        for result in cycle_results:
-            check = result["check"]
-            observed = check["observed"]
-            if _phase_key == "phase_1" and result["expected"] is not None:
-                if observed is None:
-                    continue
-                cycle_detail = (
-                    f"{label} range {check['start_s']:.3f}-{check['end_s']:.3f} s: "
-                    f"{observed} comparison cycles vs expected "
-                    f"{result['expected']} (difference "
-                    f"{result['difference']})."
-                )
-            elif (
-                _phase_key == "phase_2"
-                and result["baseline_mean"] is not None
-                and observed is not None
-            ):
-                cycle_detail = (
-                    f"{label} range {check['start_s']:.3f}-{check['end_s']:.3f} s: "
-                    f"{observed} comparison cycles; baseline mean "
-                    f"{result['baseline_mean']:.3g}, SD "
-                    f"{result['baseline_std']:.3g}; difference "
-                    f"{result['difference']:.2f} cycles "
-                    f"({result['deviations']:.2f} SD)."
-                )
-                if result["status"] == "FAIL":
-                    cycle_detail += " Phase 2 cycle-count difference of at least 20 fails."
-            else:
-                continue
-
-            if result["status"] == "FAIL":
-                failures.append(cycle_detail)
-            elif result["status"] == "REVIEW":
-                reviews.append(cycle_detail)
-
-        for metric, unit, baseline_values, compare_values in (
-            (
-                "peak-to-peak amplitude",
-                "px",
-                data["baseline_amplitudes"],
-                data["compare_amplitudes"],
-            ),
-            (
-                "period",
-                "s",
-                data["baseline_periods"],
-                data["compare_periods"],
-            ),
-        ):
-            if len(baseline_values) < 2:
-                unresolved.append(
-                    f"{label} {metric}: at least two baseline measurements are "
-                    "needed to calculate a standard deviation."
-                )
-                continue
-            if not compare_values:
-                unresolved.append(
-                    f"{label} {metric}: no comparison measurements were available."
-                )
-                continue
-
-            baseline_mean = float(np.mean(baseline_values))
-            baseline_std = float(np.std(baseline_values, ddof=1))
-            compare_mean = float(np.mean(compare_values))
-            lower = baseline_mean - sigma * baseline_std
-            upper = baseline_mean + sigma * baseline_std
-            metric_detail = (
-                f"{label} mean {metric}: comparison {compare_mean:.4g} {unit}; "
-                f"allowed {lower:.4g} to {upper:.4g} {unit} based on baseline "
-                f"mean {baseline_mean:.4g}, SD {baseline_std:.4g}, "
-                f"n={len(baseline_values)}."
-            )
-            if compare_mean < lower or compare_mean > upper:
-                failures.append(metric_detail)
-
-        if data["coverage_incomplete"]:
-            unresolved.append(
-                f"{label} comparison coverage does not span all selected ranges."
-            )
-
-    if not any(_phase_weight(label)[1] > 0 for label in phase_data):
-        unresolved.append(
-            "No Phase 1 or Phase 2 ranges were selected for assessment."
-        )
-
-    if failures:
-        return "FAIL", failures
-    if unresolved:
-        return "INCONCLUSIVE", reviews + unresolved
-    if reviews:
-        return "REVIEW", reviews
-    return "PASS", [_client_assessment_description("PASS")]
-
-
-def _client_assessment_description(assessment):
-    descriptions = {
-        "PASS": (
-            "The quality assurance results indicate that the SONIK device is "
-            "working as intended. The observed performance was consistent with "
-            "the expected behavior for the selected tests."
-        ),
-        "REVIEW": (
-            "The results are satisfactory overall, although some observations "
-            "may benefit from additional review. Please contact NSI for more "
-            "information."
-        ),
-        "FAIL": (
-            "The results indicate that the device is non-conforming with one or "
-            "more expected performance criteria. Please contact NSI to discuss "
-            "the findings."
-        ),
-        "INCONCLUSIVE": (
-            "The available results were not sufficient to determine device "
-            "performance. Please ensure the test instructions were followed "
-            "thoroughly, then contact NSI for more information."
-        ),
-    }
-    return descriptions.get(
-        assessment,
-        "The available results could not be interpreted. Please contact NSI "
-        "for more information.",
-    )
-
-
 def _to_float(value):
     if value is None:
         return None
@@ -458,355 +243,6 @@ def _to_float(value):
     if not np.isfinite(number):
         return None
     return number
-
-
-def _series_position(series, use_mm):
-    values = series["mm"] if use_mm else series["px"]
-    mask = np.isfinite(series["time_s"]) & np.isfinite(values)
-    t = series["time_s"][mask]
-    y = values[mask]
-    if t.size < 2:
-        raise ValueError(f"{series['name']} has no numeric position samples")
-    mean = float(np.mean(y))
-    return t, y - mean, mean
-
-
-def _phase_weight(label):
-    normalized = "".join(
-        character for character in str(label).lower() if character.isalnum()
-    )
-    if normalized in ("phase1", "phasei", "phaseone"):
-        return "phase_1", 3.0
-    if normalized in ("phase2", "phaseii", "phasetwo"):
-        return "phase_2", 2.0
-    if normalized in ("phase3", "phaseiii", "phasethree"):
-        return "phase_3", 0.0
-    return None, 0.0
-
-
-def _aligned_phase_samples(t_base, y_base, t_compare, y_compare, offset, start, end):
-    """Pair comparison values interpolated onto baseline times within a range."""
-    compare_mask = np.isfinite(t_compare) & np.isfinite(y_compare)
-    compare_times = t_compare[compare_mask]
-    compare_values = y_compare[compare_mask]
-    if compare_times.size < 2:
-        empty = np.array([], dtype=float)
-        return empty, empty
-
-    order = np.argsort(compare_times)
-    compare_times = compare_times[order]
-    compare_values = compare_values[order]
-    compare_times, unique_indices = np.unique(compare_times, return_index=True)
-    compare_values = compare_values[unique_indices]
-    if compare_times.size < 2:
-        empty = np.array([], dtype=float)
-        return empty, empty
-
-    baseline_mask = (
-        np.isfinite(t_base)
-        & np.isfinite(y_base)
-        & (t_base >= start)
-        & (t_base <= end)
-        & (t_base >= compare_times[0] + offset)
-        & (t_base <= compare_times[-1] + offset)
-    )
-    paired_times = t_base[baseline_mask]
-    baseline_values = y_base[baseline_mask]
-    comparison_values = np.interp(paired_times - offset, compare_times, compare_values)
-    valid = np.isfinite(baseline_values) & np.isfinite(comparison_values)
-    return baseline_values[valid], comparison_values[valid]
-
-
-def _pearson_correlation(values_a, values_b):
-    if values_a.size < 2 or values_a.size != values_b.size:
-        return None
-    if np.ptp(values_a) <= np.finfo(float).eps:
-        return None
-    if np.ptp(values_b) <= np.finfo(float).eps:
-        return None
-    correlation = float(np.corrcoef(values_a, values_b)[0, 1])
-    return correlation if np.isfinite(correlation) else None
-
-
-def _weighted_correlation(phase_samples):
-    """Combine phase correlations in Fisher-z space using phase weights."""
-    weighted_z_scores = []
-    total_weight = 0.0
-    for weight, (baseline_values, comparison_values) in phase_samples.values():
-        correlation = _pearson_correlation(baseline_values, comparison_values)
-        if correlation is None or weight <= 0:
-            continue
-        clipped = float(np.clip(correlation, -1.0 + 1e-12, 1.0 - 1e-12))
-        weighted_z_scores.append(weight * np.arctanh(clipped))
-        total_weight += weight
-    if total_weight == 0:
-        return None
-    return float(np.tanh(sum(weighted_z_scores) / total_weight))
-
-
-def _relative_difference_pct(difference, baseline):
-    if difference is None or baseline is None:
-        return None
-    if abs(baseline) <= np.finfo(float).eps:
-        return None
-    return 100.0 * difference / abs(baseline)
-
-
-def _phase_waveform_figure(
-    baseline,
-    compare,
-    ranges,
-    offset,
-    use_mm,
-    client_facing=False,
-    px_to_mm=False,
-):
-    """Render each selected range against baseline-relative elapsed time."""
-    if baseline is None:
-        return None
-
-    if px_to_mm:
-        unit = "mm"
-
-        def position(series):
-            if np.isfinite(series["px"]).any():
-                times, values, _ = _series_position(series, False)
-                return times, values * _PX_TO_MM, None
-            return _series_position(series, True)
-
-    else:
-        unit = "mm" if use_mm else "px"
-
-        def position(series):
-            return _series_position(series, use_mm)
-
-    baseline_times, baseline_values, _ = position(baseline)
-    compare_data = None
-    if compare is not None:
-        compare_times, compare_values, _ = position(compare)
-        compare_data = (compare_times, compare_values)
-
-    figure = Figure(figsize=(9, 6.6), constrained_layout=True)
-    canvas = FigureCanvasAgg(figure)
-    grid = figure.add_gridspec(2, 2, height_ratios=(1.25, 1))
-    overlay_axis = figure.add_subplot(grid[0, :])
-    baseline_axis = figure.add_subplot(grid[1, 0])
-    compare_axis = figure.add_subplot(grid[1, 1])
-    max_duration = max(
-        (phase["end_s"] - phase["start_s"] for phase in ranges),
-        default=1e-6,
-    )
-    range_color_pairs = (
-        ("#1f77b4", "#ff7f0e"),
-        ("#2ca02c", "#d62728"),
-        ("#9467bd", "#8c564b"),
-        ("#e377c2", "#7f7f7f"),
-        ("#bcbd22", "#17becf"),
-    )
-
-    for index, phase in enumerate(ranges, start=1):
-        baseline_color, compare_color = range_color_pairs[
-            (index - 1) % len(range_color_pairs)
-        ]
-        start_s = phase["start_s"]
-        end_s = phase["end_s"]
-        duration = end_s - start_s
-        label = (
-            "Selected range"
-            if client_facing
-            else f"Range {index} ({start_s:.3f}–{end_s:.3f} s)"
-        )
-        baseline_mask = (
-            (baseline_times >= start_s) & (baseline_times <= end_s)
-        )
-        baseline_x = baseline_times[baseline_mask] - start_s
-        baseline_y = baseline_values[baseline_mask]
-        if baseline_x.size:
-            overlay_axis.plot(
-                baseline_x,
-                baseline_y,
-                color=baseline_color,
-                linewidth=1.25,
-                label=f"Baseline — {label}",
-            )
-            baseline_axis.plot(
-                baseline_x,
-                baseline_y,
-                color=baseline_color,
-                linewidth=1.25,
-                label=label,
-            )
-
-        if compare_data is not None and offset is not None:
-            compare_times, compare_values = compare_data
-            compare_mask = (
-                (compare_times + offset >= start_s)
-                & (compare_times + offset <= end_s)
-            )
-            compare_x = compare_times[compare_mask] + offset - start_s
-            compare_y = compare_values[compare_mask]
-            if compare_x.size:
-                overlay_axis.plot(
-                    compare_x,
-                    compare_y,
-                    color=compare_color,
-                    linewidth=1.15,
-                    alpha=0.9,
-                    label=f"Comparison — {label}",
-                )
-                compare_axis.plot(
-                    compare_x,
-                    compare_y,
-                    color=compare_color,
-                    linewidth=1.15,
-                    label=label,
-                )
-
-    for axis in (overlay_axis, baseline_axis, compare_axis):
-        axis.set_xlim(0, max(max_duration, 1e-6))
-
-    overlay_axis.set_title("Waveform overlay")
-    axis_label = (
-        f"Displacement ({unit})"
-        if px_to_mm
-        else "Relative displacement"
-        if client_facing
-        else f"Displacement ({unit}, mean-subtracted)"
-    )
-    overlay_axis.set_ylabel(axis_label)
-    if client_facing:
-        overlay_axis.grid(False)
-    else:
-        overlay_axis.grid(True, alpha=0.25)
-    if not client_facing:
-        overlay_axis.legend(loc="best", fontsize="small")
-
-    baseline_axis.set_title("Baseline")
-    baseline_axis.set_ylabel(axis_label)
-    baseline_axis.set_xlabel(
-        "Relative time" if client_facing else "Elapsed time from range start (s)"
-    )
-    if client_facing:
-        baseline_axis.grid(False)
-    else:
-        baseline_axis.grid(True, alpha=0.25)
-    if baseline_axis.lines and not client_facing:
-        baseline_axis.legend(loc="best", fontsize="small")
-
-    compare_axis.set_title("Comparison")
-    compare_axis.set_ylabel(axis_label)
-    compare_axis.set_xlabel(
-        "Relative time" if client_facing else "Elapsed time from range start (s)"
-    )
-    if client_facing:
-        compare_axis.grid(False)
-    else:
-        compare_axis.grid(True, alpha=0.25)
-    if compare_axis.lines:
-        if not client_facing:
-            compare_axis.legend(loc="best", fontsize="small")
-    else:
-        compare_axis.text(
-            0.5,
-            0.5,
-            "Comparison data unavailable",
-            ha="center",
-            va="center",
-            transform=compare_axis.transAxes,
-        )
-
-    if client_facing and not px_to_mm:
-        for axis in (overlay_axis, baseline_axis, compare_axis):
-            axis.set_xticks([])
-            axis.set_yticks([])
-    elif client_facing:
-        for axis in (overlay_axis, baseline_axis, compare_axis):
-            axis.set_xticks([])
-
-    figure.suptitle("Selected-range waveform comparison")
-    output = BytesIO()
-    canvas.print_png(output)
-    figure.clear()
-    output.seek(0)
-    return output
-
-
-def _phase_boxplot_figure(
-    label,
-    baseline_amplitudes,
-    compare_amplitudes,
-    baseline_periods,
-    compare_periods,
-):
-    figure = Figure(figsize=(7.2, 3.2), constrained_layout=True)
-    canvas = FigureCanvasAgg(figure)
-    amplitude_axis, period_axis = figure.subplots(1, 2)
-
-    for axis, title, baseline_values, compare_values, unit in (
-        (
-            amplitude_axis,
-            "Peak-to-peak amplitude",
-            baseline_amplitudes,
-            compare_amplitudes,
-            "px",
-        ),
-        (period_axis, "Cycle period", baseline_periods, compare_periods, "s"),
-    ):
-        groups = []
-        labels = []
-        for series_label, values in (
-            ("Baseline", baseline_values),
-            ("Comparison", compare_values),
-        ):
-            values = np.asarray(values, dtype=float)
-            values = values[np.isfinite(values)]
-            if values.size:
-                groups.append(values)
-                labels.append(series_label)
-        axis.set_title(title)
-        axis.set_ylabel(unit)
-        axis.grid(axis="y", alpha=0.25)
-        if groups:
-            axis.boxplot(
-                groups,
-                tick_labels=labels,
-                showmeans=True,
-                flierprops={
-                    "marker": "o",
-                    "markerfacecolor": "none",
-                    "markersize": 4,
-                },
-            )
-        else:
-            axis.text(
-                0.5,
-                0.5,
-                "Measurements unavailable",
-                ha="center",
-                va="center",
-                transform=axis.transAxes,
-            )
-
-    figure.suptitle(f"{label}: measurement distributions")
-    output = BytesIO()
-    canvas.print_png(output)
-    figure.clear()
-    output.seek(0)
-    return output
-
-
-def _boxplot_outlier_count(values):
-    values = np.asarray(values, dtype=float)
-    values = values[np.isfinite(values)]
-    if not values.size:
-        return None
-    if values.size < 2:
-        return 0
-    lower_quartile, upper_quartile = np.percentile(values, [25, 75])
-    iqr = upper_quartile - lower_quartile
-    lower_fence = lower_quartile - 1.5 * iqr
-    upper_fence = upper_quartile + 1.5 * iqr
-    return int(np.count_nonzero((values < lower_fence) | (values > upper_fence)))
 
 
 def _odd_window(length, fraction):
@@ -1039,10 +475,12 @@ def behavior_outliers(
     offset,
     phase_ranges,
     baseline_extrema=None,
+    compare_extrema=None,
     n_sigmas=3.0,
 ):
     """Compare each range with baseline extrema and configured expectations."""
     findings = []
+    compare_extrema = compare_extrema or []
     phase2_baseline_counts = [
         _peak_to_peak_stats(baseline_extrema, phase["start_s"], phase["end_s"])[
             "cycle_count"
@@ -1069,21 +507,22 @@ def behavior_outliers(
         end = phase["end_s"]
         compare_start = start - offset
         compare_end = end - offset
-        compare_mask = (t_cmp >= compare_start) & (t_cmp <= compare_end)
 
         baseline_stats = (
             _peak_to_peak_stats(baseline_extrema, start, end)
             if baseline_extrema is not None
             else {"cycle_count": 0, "sample_count": 0, "mean": None, "std": None}
         )
-        compare_extrema = find_peak_to_peak_extrema(
-            t_cmp[compare_mask], y_cmp[compare_mask]
+        compare_stats = _peak_to_peak_stats(
+            compare_extrema, compare_start, compare_end
         )
+        phase_compare_extrema = [
+            row
+            for row in compare_extrema
+            if compare_start <= row["time_s"] <= compare_end
+        ]
         baseline_cycles = baseline_stats["cycle_count"]
-        compare_cycles = min(
-            sum(row["label"] == "top" for row in compare_extrema),
-            sum(row["label"] == "bottom" for row in compare_extrema),
-        )
+        compare_cycles = compare_stats["cycle_count"]
         expected_cycles = phase["expected_cycles"] or baseline_cycles
         phase_key, _weight = _phase_weight(phase["label"])
 
@@ -1168,7 +607,7 @@ def behavior_outliers(
             1e-9,
         )
 
-        for row in compare_extrema:
+        for row in phase_compare_extrema:
             amplitude = row["peak_to_peak_px"]
             if amplitude is None:
                 continue
@@ -1220,10 +659,30 @@ class CompareWindow(QWidget):
         self._baseline = None
         self._baseline_extrema = None
         self._compare = None
+        self._comparison_csv_path = None
+        self._comparison_range_df = None
+        self._compare_extrema = None
+        self._baseline_selection = None
         self._outlier_rows = []
         self._phase_ranges = []
         self._setting_offset = False
         self._phase_region = None
+        self._detection_metadata = None
+        self._last_detection_result = None
+        self._range_analysis_window = None
+        self._detection_profile_path = default_profiles_path()
+        try:
+            self._treatment_profiles = load_treatment_profiles(
+                self._detection_profile_path
+            )
+        except (OSError, ValueError, TypeError) as exc:
+            QMessageBox.warning(
+                self,
+                "Treatment profiles",
+                f"Could not load treatment profiles:\n{exc}\n\n"
+                "Built-in profiles will be used until the profile library is saved.",
+            )
+            self._treatment_profiles = default_treatment_profiles()
 
         layout = QVBoxLayout(self)
 
@@ -1294,6 +753,10 @@ class CompareWindow(QWidget):
 
         controls = QHBoxLayout()
         baseline_btn = QPushButton("Load baseline CSV…")
+        baseline_btn.setToolTip(
+            "Load the raw reference signal used to detect and label phase ranges. "
+            "The statistical report baseline is selected during report export."
+        )
         baseline_btn.clicked.connect(self._load_baseline)
         controls.addWidget(baseline_btn)
 
@@ -1341,6 +804,31 @@ class CompareWindow(QWidget):
         extrema_controls.addStretch(1)
         layout.addLayout(extrema_controls)
 
+        profile_controls = QHBoxLayout()
+        profile_controls.addWidget(QLabel("Detection method:"))
+        self.detection_method_combo = QComboBox()
+        self.detection_method_combo.addItems(["FSM", "Signals"])
+        self.detection_method_combo.setToolTip(
+            "FSM uses the existing finite-state detector. Signals uses rolling "
+            "cycle trends and energy decay."
+        )
+        profile_controls.addWidget(self.detection_method_combo)
+        profile_controls.addWidget(QLabel("Treatment profile:"))
+        self.treatment_profile_combo = QComboBox()
+        self._refresh_treatment_profile_combo()
+        profile_controls.addWidget(self.treatment_profile_combo)
+        self.manage_profiles_btn = QPushButton("Manage profiles…")
+        self.manage_profiles_btn.clicked.connect(self._manage_treatment_profiles)
+        profile_controls.addWidget(self.manage_profiles_btn)
+        self.detection_diagnostics_btn = QPushButton("Detection diagnostics…")
+        self.detection_diagnostics_btn.setEnabled(False)
+        self.detection_diagnostics_btn.clicked.connect(
+            self._show_detection_diagnostics
+        )
+        profile_controls.addWidget(self.detection_diagnostics_btn)
+        profile_controls.addStretch(1)
+        layout.addLayout(profile_controls)
+
         phase_controls = QHBoxLayout()
         phase_controls.addWidget(QLabel("Baseline behavior:"))
         self.phase_combo = QComboBox()
@@ -1384,12 +872,32 @@ class CompareWindow(QWidget):
         self.export_phase_ranges_btn.setEnabled(False)
         self.export_phase_ranges_btn.clicked.connect(self._save_phase_ranges)
         phase_controls.addWidget(self.export_phase_ranges_btn)
-        self.export_report_btn = QPushButton("Export report table…")
-        self.export_report_btn.setEnabled(False)
-        self.export_report_btn.clicked.connect(self._save_report_table)
+        self.auto_detect_phases_btn = QPushButton("Auto Detect Phases")
+        self.auto_detect_phases_btn.setEnabled(False)
+        self.auto_detect_phases_btn.setToolTip(
+            "Detect complete vibration events from the loaded baseline signal. "
+            "Successful detection replaces the current phase ranges."
+        )
+        self.auto_detect_phases_btn.clicked.connect(self._auto_detect_phases)
+        phase_controls.addWidget(self.auto_detect_phases_btn)
+        self.export_report_btn = ReportExportButton(self)
         phase_controls.addWidget(self.export_report_btn)
         phase_controls.addStretch(1)
         layout.addLayout(phase_controls)
+
+        analysis_controls = QHBoxLayout()
+        self.range_analysis_btn = QPushButton("Analyze exported range CSVs…")
+        self.range_analysis_btn.setToolTip(
+            "Combine exported range CSVs and run phase, device, or "
+            "device-variability statistics."
+        )
+        self.range_analysis_btn.clicked.connect(self._open_range_analysis)
+        analysis_controls.addWidget(self.range_analysis_btn)
+        analysis_controls.addWidget(
+            QLabel("Select exported range CSVs to analyze multiple devices.")
+        )
+        analysis_controls.addStretch(1)
+        layout.addLayout(analysis_controls)
 
         self.phase_table = QTableWidget(0, 9)
         self.phase_table.setHorizontalHeaderLabels(
@@ -1416,6 +924,49 @@ class CompareWindow(QWidget):
         self.status = QLabel("Load a baseline CSV and a compare CSV.")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+
+    def _open_range_analysis(self):
+        if self._range_analysis_window is None:
+            self._range_analysis_window = RangeAnalysisWindow(self)
+        self._range_analysis_window.show()
+        self._range_analysis_window.raise_()
+        self._range_analysis_window.activateWindow()
+
+    def prepare_baseline_selection(self):
+        dialog = BaselineSelectionDialog(self)
+        if dialog.exec_() != QDialog.Accepted:
+            return None
+        try:
+            selection = dialog.selection()
+            if selection["comparison_format"] == "range_export":
+                self._comparison_range_df = load_range_comparison_csv(
+                    selection["comparison_csv"],
+                    selection["treatment_profile"],
+                )
+                self._compare = None
+                self._compare_extrema = None
+                self._comparison_csv_path = selection["comparison_csv"]
+                self._align_and_redraw(estimate_offset=False)
+            else:
+                self._comparison_range_df = None
+                self.load_comparison_csv(selection["comparison_csv"])
+        except (OSError, ValueError, UnicodeError) as exc:
+            QMessageBox.warning(
+                self,
+                "Prepare comparison report",
+                f"Could not load comparison data or baseline selection:\n{exc}",
+            )
+            return None
+        self._baseline_selection = selection
+        return selection
+
+    def load_comparison_csv(self, path):
+        """Load a selected comparison tracking CSV into the comparison view."""
+        self._compare = _read_tracking_csv(path)
+        self._comparison_csv_path = os.path.abspath(path)
+        self._comparison_range_df = None
+        self._compare_extrema = _detected_extrema(self._compare)
+        self._align_and_redraw(estimate_offset=True)
 
     def _csv_start_dir(self):
         folder = os.path.join(_project_root, "data", "csv") if _project_root else ""
@@ -1455,6 +1006,9 @@ class CompareWindow(QWidget):
             QMessageBox.warning(self, "Load baseline", f"Failed to load CSV:\n{exc}")
             return
         self._baseline_extrema = _detected_extrema(self._baseline)
+        self._detection_metadata = None
+        self._last_detection_result = None
+        self.detection_diagnostics_btn.setEnabled(False)
         self.extrema_source_label.setText(
             "Detected from baseline tracking CSV."
             if self._baseline_extrema is not None
@@ -1464,7 +1018,7 @@ class CompareWindow(QWidget):
         self.phase_table.setRowCount(0)
         self.remove_phase_btn.setEnabled(False)
         self.export_phase_ranges_btn.setEnabled(False)
-        self.export_report_btn.setEnabled(False)
+        self.auto_detect_phases_btn.setEnabled(False)
         if self._phase_region is not None:
             self.plot.removeItem(self._phase_region)
         t = self._baseline["time_s"]
@@ -1477,6 +1031,7 @@ class CompareWindow(QWidget):
         self._phase_region.setZValue(-10)
         self.plot.addItem(self._phase_region)
         self.add_phase_btn.setEnabled(True)
+        self.auto_detect_phases_btn.setEnabled(True)
         self._align_and_redraw(estimate_offset=True)
 
     def _load_baseline_extrema(self):
@@ -1501,11 +1056,11 @@ class CompareWindow(QWidget):
         if not path:
             return
         try:
-            self._compare = _read_tracking_csv(path)
+            self.load_comparison_csv(path)
         except Exception as exc:
             QMessageBox.warning(self, "Load compare", f"Failed to load CSV:\n{exc}")
             return
-        self._align_and_redraw(estimate_offset=True)
+        self._baseline_selection = None
 
     def _on_offset_changed(self, _value):
         if self._setting_offset:
@@ -1517,6 +1072,204 @@ class CompareWindow(QWidget):
 
     def _on_phase_label_changed(self, label):
         self.expected_cycles_spin.setValue(0)
+
+    def _auto_detect_phases(self):
+        if self._baseline is None:
+            return
+        selected_profile = next(
+            profile
+            for profile in self._treatment_profiles
+            if profile.name == self.treatment_profile_combo.currentText()
+        )
+        try:
+            times = self._baseline["time_s"]
+            positions = self._baseline["px"]
+            if self._baseline.get("extrema_only", False):
+                times, positions = resample_extrema_signal(times, positions)
+            result = detect_phase_ranges_with_auto_refinement(
+                times,
+                positions,
+                extrema=(
+                    self._baseline_extrema["rows"]
+                    if self._baseline_extrema is not None
+                    else None
+                ),
+                profile=selected_profile,
+                profiles=self._treatment_profiles,
+                method=self.detection_method_combo.currentText(),
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, "Auto Detect Phases", str(exc))
+            return
+        self._last_detection_result = result
+        self.detection_diagnostics_btn.setEnabled(True)
+        if not result.phase_ranges:
+            QMessageBox.information(
+                self,
+                "Auto Detect Phases",
+                f"Detected {len(result.events)} vibration events."
+                f"{self._format_auto_refinement_summary(result.profile_metadata)}",
+            )
+            return
+
+        self._phase_ranges = result.phase_ranges
+        self._detection_metadata = result.profile_metadata
+        self._refresh_phase_table()
+        self._align_and_redraw(estimate_offset=False)
+        QMessageBox.information(
+            self,
+            "Auto Detect Phases",
+            f"Detected {len(result.events)} vibration events."
+            f"{self._format_auto_refinement_summary(result.profile_metadata)}",
+        )
+
+    @staticmethod
+    def _format_auto_refinement_summary(metadata):
+        refinement = metadata.get("auto_refinement")
+        if refinement is None:
+            return ""
+        status = refinement["status"]
+        if status == "tagged_extrema_unavailable":
+            return (
+                "\nTagged-cycle refinement was not run because baseline "
+                "tagged extrema are unavailable."
+            )
+        if status == "no_phase1_ranges":
+            return (
+                "\nTagged-cycle refinement was not run because no Phase 1 "
+                "ranges were detected."
+            )
+        counts = ", ".join(
+            str(count) for count in refinement["tagged_phase1_counts"]
+        )
+        exact = refinement["exact_11_count"]
+        total = refinement["phase1_count"]
+        attempts = refinement["attempted_candidates"]
+        if refinement["all_phase1_have_11"]:
+            outcome = f"all {total} Phase 1 range(s) have exactly 11 tagged cycles"
+        else:
+            outcome = (
+                f"{exact}/{total} Phase 1 range(s) have exactly 11 tagged cycles "
+                f"(counts: {counts})"
+            )
+        return (
+            f"\nAuto refinement: {outcome}; evaluated {attempts} alternative "
+            f"profile(s)."
+        )
+
+    def _show_detection_diagnostics(self):
+        if self._last_detection_result is None:
+            return
+        result = self._last_detection_result
+        lines = [
+            f"Detection method: {result.profile_metadata['detection_method']}",
+            f"Selected profile: {result.profile_metadata['selected_profile']}",
+            f"Resolved profile: {result.profile_metadata['resolved_profile']}",
+            f"Amplitude category: "
+            f"{result.profile_metadata['expected_amplitude_category']}",
+            f"Whole-waveform candidate regions: {len(result.candidate_regions)}",
+            f"Candidates evaluated: {len(result.diagnostics)}",
+            "",
+        ]
+        for index, region in enumerate(result.candidate_regions, start=1):
+            lines.append(
+                f"Region {index}: {region['start_s']:.3f}-"
+                f"{region['end_s']:.3f}s "
+                f"({region['duration_s']:.2f}s); "
+                f"peak density {region['peak_density_hz']:.3g} Hz; "
+                f"frequency {region['mean_frequency_hz']:.3g} Hz; "
+                f"periodicity {region['mean_periodicity']:.3g}; "
+                f"RMS/noise {region['maximum_rms_noise_ratio']:.3g}; "
+                f"amplitude/noise "
+                f"{region['maximum_amplitude_noise_ratio']:.3g}"
+            )
+        if result.candidate_regions:
+            lines.append("")
+        for index, candidate in enumerate(result.diagnostics, start=1):
+            status = "accepted" if candidate["passed"] else "rejected"
+            reasons = ", ".join(candidate["rejection_reasons"]) or "none"
+            checks = ", ".join(
+                (
+                    f"{name}={passed:.3g}"
+                    if isinstance(passed, (int, float))
+                    and not isinstance(passed, bool)
+                    else f"{name}={'pass' if passed else 'fail' if passed is False else 'not evaluated'}"
+                )
+                for name, passed in candidate["qualification_checks"].items()
+            )
+            lines.append(
+                f"Candidate {index} (region "
+                f"{candidate.get('candidate_region', 'unknown')}, {status})\n"
+                f"  Cycles: {candidate['candidate_cycles']}; "
+                f"average frequency: {candidate['average_frequency_hz']:.3g} Hz; "
+                f"frequency stability: {candidate['frequency_stability']:.3g}; "
+                f"amplitude stability: {candidate['amplitude_stability']:.3g}\n"
+                f"  Average amplitude: {candidate['average_amplitude']:.3g}; "
+                f"RMS energy: {candidate['rms_energy']:.3g}; "
+                f"SNR: {candidate['signal_to_noise_ratio']:.3g}; "
+                f"minimum cycle SNR: {candidate['minimum_cycle_snr']:.3g}; "
+                f"periodicity: {candidate['periodicity_strength']:.3g}\n"
+                f"  Qualification checks: {checks}\n"
+                f"  Rejection reasons: {reasons}"
+            )
+            if "frequency_slope" in candidate:
+                lines.append(
+                    f"  Trend: frequency slope {candidate['frequency_slope']:.3g} "
+                    f"Hz/s (CV {candidate['frequency_cv']:.3g}, "
+                    f"rolling ratio {candidate['rolling_frequency_ratio']:.3g}); "
+                    f"amplitude slope {candidate['amplitude_slope']:.3g} px/s "
+                    f"(CV {candidate['amplitude_cv']:.3g}); "
+                    f"energy slope {candidate['energy_slope']:.3g} px/s; "
+                    f"transition score {candidate['transition_score']:.3g}; "
+                    f"phase confidences "
+                    f"I {candidate['phase1_confidence']:.3g}, "
+                    f"II {candidate['phase2_confidence']:.3g}, "
+                    f"III {candidate['phase3_confidence']:.3g}; "
+                    f"stable Phase 1 windows {candidate['stable_phase1_windows']}"
+                )
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Automatic phase detection diagnostics")
+        dialog.resize(850, 600)
+        text = QPlainTextEdit(dialog)
+        text.setReadOnly(True)
+        text.setPlainText("\n\n".join(lines))
+        buttons = QDialogButtonBox(QDialogButtonBox.Close, parent=dialog)
+        buttons.rejected.connect(dialog.reject)
+        buttons.accepted.connect(dialog.accept)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(text)
+        layout.addWidget(buttons)
+        dialog.exec_()
+
+    def _refresh_treatment_profile_combo(self, selected_name=None):
+        if not hasattr(self, "treatment_profile_combo"):
+            return
+        selected_name = selected_name or self.treatment_profile_combo.currentText()
+        self.treatment_profile_combo.clear()
+        self.treatment_profile_combo.addItems(
+            [profile.name for profile in self._treatment_profiles]
+        )
+        if selected_name not in {
+            profile.name for profile in self._treatment_profiles
+        }:
+            selected_name = "Auto Detect"
+        self.treatment_profile_combo.setCurrentText(selected_name)
+
+    def _manage_treatment_profiles(self):
+        dialog = TreatmentProfileDialog(self._treatment_profiles, self)
+        if dialog.exec_() != QDialog.Accepted:
+            return
+        profiles = dialog.profiles()
+        try:
+            save_treatment_profiles(self._detection_profile_path, profiles)
+        except (OSError, ValueError, TypeError) as exc:
+            QMessageBox.warning(
+                self, "Treatment profiles", f"Could not save profiles:\n{exc}"
+            )
+            return
+        selected_name = self.treatment_profile_combo.currentText()
+        self._treatment_profiles = profiles
+        self._refresh_treatment_profile_combo(selected_name)
 
     def _add_phase_range(self):
         if self._phase_region is None:
@@ -1547,6 +1300,7 @@ class CompareWindow(QWidget):
                 "smooth": self.smooth_range_check.isChecked(),
             }
         )
+        self._detection_metadata = None
         self._phase_ranges.sort(key=lambda phase: phase["start_s"])
         self._refresh_phase_table()
         self._align_and_redraw(estimate_offset=False)
@@ -1558,6 +1312,8 @@ class CompareWindow(QWidget):
         )
         for row in selected_rows:
             del self._phase_ranges[row]
+        if selected_rows:
+            self._detection_metadata = None
         self._refresh_phase_table()
         self._align_and_redraw(estimate_offset=False)
 
@@ -1588,7 +1344,6 @@ class CompareWindow(QWidget):
                 self.phase_table.setItem(row, column, QTableWidgetItem(value))
         self.remove_phase_btn.setEnabled(bool(self._phase_ranges))
         self.export_phase_ranges_btn.setEnabled(bool(self._phase_ranges))
-        self.export_report_btn.setEnabled(bool(self._phase_ranges))
 
     def _on_phase_selection_changed(self):
         selected = self.phase_table.selectionModel().selectedRows()
@@ -1600,17 +1355,43 @@ class CompareWindow(QWidget):
                 self, "Export ranges", "There are no baseline ranges to export."
             )
             return
-        start = self._csv_start_dir()
+        if self._baseline is None or self._baseline_extrema is None:
+            QMessageBox.warning(
+                self,
+                "Export ranges",
+                "Load baseline tracking data with detectable peaks before exporting.",
+            )
+            return
+
+        phase_names = available_phases(self._phase_ranges)
+        phase_choices = phase_names + ["All phases"]
+        default_choice = next(
+            (
+                index
+                for index, name in enumerate(phase_names)
+                if name.casefold() == "phase 1"
+            ),
+            len(phase_choices) - 1,
+        )
+        selected_phase, accepted = QInputDialog.getItem(
+            self,
+            "Select phases",
+            "Choose which phases to include in the CSV:",
+            phase_choices,
+            default_choice,
+            False,
+        )
+        if not accepted:
+            return
+        ranges = ranges_for_phase(self._phase_ranges, selected_phase)
+
+        start_dir = self._csv_start_dir()
         default_name = (
             "comparison_ranges_report.csv"
             if self._compare is not None
             else "baseline_ranges.csv"
         )
-        suggested = (
-            os.path.join(start, default_name)
-            if start
-            else default_name
-        )
+        suggested = os.path.join(start_dir, default_name) if start_dir else default_name
         path, _ = QFileDialog.getSaveFileName(
             self,
             "Export baseline ranges CSV",
@@ -1622,1366 +1403,28 @@ class CompareWindow(QWidget):
         if not path.lower().endswith(".csv"):
             path += ".csv"
 
-        fieldnames = [
-            "baseline",
-            "compare",
-            "baseline_extrema",
-            "behavior",
-            "phase_offset_s",
-            "baseline_start_s",
-            "baseline_end_s",
-            "compare_start_s",
-            "compare_end_s",
-            "compare_coverage_start_s",
-            "compare_coverage_end_s",
-            "compare_coverage_pct",
-            "expected_cycles",
-            "baseline_cycles",
-            "compare_cycles",
-            "cycles_difference",
-            "baseline_p2p_mean_px",
-            "baseline_p2p_std_px",
-            "baseline_p2p_samples",
-            "compare_p2p_mean_px",
-            "compare_p2p_std_px",
-            "compare_p2p_samples",
-            "p2p_difference_px",
-            "p2p_difference_pct",
-            "p2p_absolute_error_px",
-            "baseline_period_mean_s",
-            "baseline_period_std_s",
-            "compare_period_mean_s",
-            "compare_period_std_s",
-            "period_difference_s",
-            "period_difference_pct",
-            "period_absolute_error_s",
-            "cycles_absolute_error",
-            "cycles_difference_pct",
-            "confirmed_outlier_count",
-            "phase_correlation",
-            "phase_weight",
-            "overall_weighted_correlation",
-            "phase_weighting",
-            "correlation_method",
-            "smooth",
-        ]
+        metadata_dialog = ReportMetadataDialog(self)
+        if metadata_dialog.exec_() != QDialog.Accepted:
+            return
         try:
-            parent = os.path.dirname(os.path.abspath(path))
-            if parent:
-                os.makedirs(parent, exist_ok=True)
-            offset = (
-                float(self.offset_spin.value())
-                if self._baseline is not None and self._compare is not None
-                else None
+            cycle_count = write_range_export_csv(
+                path,
+                ranges,
+                self._baseline_extrema["rows"],
+                self._baseline,
+                metadata_dialog.metadata(),
             )
-            compare_times = compare_positions = None
-            if self._compare is not None and np.isfinite(self._compare["px"]).any():
-                compare_mask = (
-                    np.isfinite(self._compare["time_s"])
-                    & np.isfinite(self._compare["px"])
-                )
-                compare_times = self._compare["time_s"][compare_mask]
-                compare_positions = self._compare["px"][compare_mask]
-                if compare_times.size < 2:
-                    compare_times = compare_positions = None
-
-            correlation_baseline_times = correlation_baseline_values = None
-            correlation_compare_times = correlation_compare_values = None
-            if self._baseline is not None and self._compare is not None:
-                position_key = "mm" if self._use_mm() else "px"
-                baseline_mask = (
-                    np.isfinite(self._baseline["time_s"])
-                    & np.isfinite(self._baseline[position_key])
-                )
-                compare_mask = (
-                    np.isfinite(self._compare["time_s"])
-                    & np.isfinite(self._compare[position_key])
-                )
-                if np.count_nonzero(baseline_mask) >= 2:
-                    correlation_baseline_times = self._baseline["time_s"][
-                        baseline_mask
-                    ]
-                    correlation_baseline_values = self._baseline[position_key][
-                        baseline_mask
-                    ]
-                if np.count_nonzero(compare_mask) >= 2:
-                    correlation_compare_times = self._compare["time_s"][
-                        compare_mask
-                    ]
-                    correlation_compare_values = self._compare[position_key][
-                        compare_mask
-                    ]
-
-            weighted_phase_samples = {}
-            if (
-                offset is not None
-                and correlation_baseline_times is not None
-                and correlation_compare_times is not None
-            ):
-                for phase in self._phase_ranges:
-                    phase_key, weight = _phase_weight(phase["label"])
-                    if phase_key is None or weight == 0:
-                        continue
-                    baseline_values, comparison_values = _aligned_phase_samples(
-                        correlation_baseline_times,
-                        correlation_baseline_values,
-                        correlation_compare_times,
-                        correlation_compare_values,
-                        offset,
-                        phase["start_s"],
-                        phase["end_s"],
-                    )
-                    if baseline_values.size == 0:
-                        continue
-                    if phase_key in weighted_phase_samples:
-                        old_weight, (old_baseline, old_comparison) = (
-                            weighted_phase_samples[phase_key]
-                        )
-                        baseline_values = np.concatenate(
-                            (old_baseline, baseline_values)
-                        )
-                        comparison_values = np.concatenate(
-                            (old_comparison, comparison_values)
-                        )
-                        weight = old_weight
-                    weighted_phase_samples[phase_key] = (
-                        weight,
-                        (baseline_values, comparison_values),
-                    )
-            overall_weighted_correlation = _weighted_correlation(
-                weighted_phase_samples
-            )
-
-            with open(path, "w", newline="", encoding="utf-8") as handle:
-                writer = csv.DictWriter(handle, fieldnames=fieldnames)
-                writer.writeheader()
-                for phase in self._phase_ranges:
-                    baseline_stats = (
-                        _peak_to_peak_stats(
-                            self._baseline_extrema["rows"],
-                            phase["start_s"],
-                            phase["end_s"],
-                        )
-                        if self._baseline_extrema is not None
-                        else None
-                    )
-                    baseline_period = (
-                        _cycle_period_stats(
-                            self._baseline_extrema["rows"],
-                            phase["start_s"],
-                            phase["end_s"],
-                        )
-                        if self._baseline_extrema is not None
-                        else None
-                    )
-                    compare_start = (
-                        phase["start_s"] - offset if offset is not None else None
-                    )
-                    compare_end = (
-                        phase["end_s"] - offset if offset is not None else None
-                    )
-                    compare_stats = compare_period = None
-                    coverage_start = coverage_end = coverage_pct = None
-                    if (
-                        compare_times is not None
-                        and compare_start is not None
-                        and compare_end is not None
-                    ):
-                        coverage_start = max(
-                            phase["start_s"], float(compare_times[0] + offset)
-                        )
-                        coverage_end = min(
-                            phase["end_s"], float(compare_times[-1] + offset)
-                        )
-                        if coverage_end > coverage_start:
-                            coverage_pct = (
-                                100.0
-                                * (coverage_end - coverage_start)
-                                / (phase["end_s"] - phase["start_s"])
-                            )
-                            in_range = (compare_times >= compare_start) & (
-                                compare_times <= compare_end
-                            )
-                            compare_extrema = find_peak_to_peak_extrema(
-                                compare_times[in_range],
-                                compare_positions[in_range],
-                            )
-                            compare_stats = _peak_to_peak_stats(
-                                compare_extrema,
-                                compare_start,
-                                compare_end,
-                            )
-                            compare_period = _cycle_period_stats(
-                                compare_extrema,
-                                compare_start,
-                                compare_end,
-                            )
-
-                    baseline_p2p = (
-                        baseline_stats["mean"]
-                        if baseline_stats is not None
-                        else None
-                    )
-                    compare_p2p = (
-                        compare_stats["mean"]
-                        if compare_stats is not None
-                        else None
-                    )
-                    p2p_difference = (
-                        compare_p2p - baseline_p2p
-                        if compare_p2p is not None and baseline_p2p is not None
-                        else None
-                    )
-                    baseline_cycles = (
-                        baseline_stats["cycle_count"]
-                        if baseline_stats is not None
-                        else None
-                    )
-                    compare_cycles = (
-                        compare_stats["cycle_count"]
-                        if compare_stats is not None
-                        else None
-                    )
-                    baseline_period_mean = (
-                        baseline_period["mean"] if baseline_period is not None else None
-                    )
-                    compare_period_mean = (
-                        compare_period["mean"] if compare_period is not None else None
-                    )
-                    period_difference = (
-                        compare_period_mean - baseline_period_mean
-                        if compare_period_mean is not None
-                        and baseline_period_mean is not None
-                        else None
-                    )
-                    cycles_difference = (
-                        compare_cycles - baseline_cycles
-                        if compare_cycles is not None and baseline_cycles is not None
-                        else None
-                    )
-                    phase_correlation = None
-                    if (
-                        offset is not None
-                        and correlation_baseline_times is not None
-                        and correlation_compare_times is not None
-                    ):
-                        phase_baseline_values, phase_compare_values = (
-                            _aligned_phase_samples(
-                                correlation_baseline_times,
-                                correlation_baseline_values,
-                                correlation_compare_times,
-                                correlation_compare_values,
-                                offset,
-                                phase["start_s"],
-                                phase["end_s"],
-                            )
-                        )
-                        phase_correlation = _pearson_correlation(
-                            phase_baseline_values, phase_compare_values
-                        )
-                    _phase_key, phase_weight = _phase_weight(phase["label"])
-                    confirmed_outlier_count = (
-                        sum(
-                            finding["tag"] == "strong_outlier"
-                            and phase["start_s"] <= finding["time_s"] <= phase["end_s"]
-                            for finding in self._outlier_rows
-                        )
-                        if self._baseline is not None and self._compare is not None
-                        else ""
-                    )
-                    writer.writerow(
-                        {
-                            "baseline": (
-                                self._baseline["name"]
-                                if self._baseline is not None
-                                else ""
-                            ),
-                            "compare": (
-                                self._compare["name"]
-                                if self._compare is not None
-                                else ""
-                            ),
-                            "baseline_extrema": (
-                                self._baseline_extrema["name"]
-                                if self._baseline_extrema is not None
-                                else ""
-                            ),
-                            "behavior": phase["label"],
-                            "phase_offset_s": offset if offset is not None else "",
-                            "baseline_start_s": phase["start_s"],
-                            "baseline_end_s": phase["end_s"],
-                            "compare_start_s": (
-                                compare_start if compare_start is not None else ""
-                            ),
-                            "compare_end_s": (
-                                compare_end if compare_end is not None else ""
-                            ),
-                            "compare_coverage_start_s": (
-                                coverage_start if coverage_start is not None else ""
-                            ),
-                            "compare_coverage_end_s": (
-                                coverage_end if coverage_end is not None else ""
-                            ),
-                            "compare_coverage_pct": (
-                                coverage_pct if coverage_pct is not None else ""
-                            ),
-                            "expected_cycles": phase["expected_cycles"],
-                            "baseline_cycles": (
-                                baseline_cycles if baseline_cycles is not None else ""
-                            ),
-                            "compare_cycles": (
-                                compare_cycles if compare_cycles is not None else ""
-                            ),
-                            "cycles_difference": (
-                                compare_cycles - baseline_cycles
-                                if compare_cycles is not None
-                                and baseline_cycles is not None
-                                else ""
-                            ),
-                            "baseline_p2p_mean_px": (
-                                baseline_p2p if baseline_p2p is not None else ""
-                            ),
-                            "baseline_p2p_std_px": (
-                                baseline_stats["std"]
-                                if baseline_stats is not None
-                                and baseline_stats["std"] is not None
-                                else ""
-                            ),
-                            "baseline_p2p_samples": (
-                                baseline_stats["sample_count"]
-                                if baseline_stats is not None
-                                else ""
-                            ),
-                            "compare_p2p_mean_px": (
-                                compare_p2p if compare_p2p is not None else ""
-                            ),
-                            "compare_p2p_std_px": (
-                                compare_stats["std"]
-                                if compare_stats is not None
-                                and compare_stats["std"] is not None
-                                else ""
-                            ),
-                            "compare_p2p_samples": (
-                                compare_stats["sample_count"]
-                                if compare_stats is not None
-                                else ""
-                            ),
-                            "p2p_difference_px": (
-                                p2p_difference if p2p_difference is not None else ""
-                            ),
-                            "p2p_difference_pct": (
-                                _relative_difference_pct(
-                                    p2p_difference, baseline_p2p
-                                )
-                                if p2p_difference is not None
-                                and baseline_p2p is not None
-                                else ""
-                            ),
-                            "p2p_absolute_error_px": (
-                                abs(p2p_difference)
-                                if p2p_difference is not None
-                                else ""
-                            ),
-                            "baseline_period_mean_s": (
-                                baseline_period["mean"]
-                                if baseline_period is not None
-                                and baseline_period["mean"] is not None
-                                else ""
-                            ),
-                            "baseline_period_std_s": (
-                                baseline_period["std"]
-                                if baseline_period is not None
-                                and baseline_period["std"] is not None
-                                else ""
-                            ),
-                            "compare_period_mean_s": (
-                                compare_period["mean"]
-                                if compare_period is not None
-                                and compare_period["mean"] is not None
-                                else ""
-                            ),
-                            "compare_period_std_s": (
-                                compare_period["std"]
-                                if compare_period is not None
-                                and compare_period["std"] is not None
-                                else ""
-                            ),
-                            "period_difference_s": (
-                                period_difference
-                                if period_difference is not None
-                                else ""
-                            ),
-                            "period_difference_pct": (
-                                _relative_difference_pct(
-                                    period_difference, baseline_period_mean
-                                )
-                                if period_difference is not None
-                                and baseline_period_mean is not None
-                                else ""
-                            ),
-                            "period_absolute_error_s": (
-                                abs(period_difference)
-                                if period_difference is not None
-                                else ""
-                            ),
-                            "cycles_absolute_error": (
-                                abs(cycles_difference)
-                                if cycles_difference is not None
-                                else ""
-                            ),
-                            "cycles_difference_pct": (
-                                _relative_difference_pct(
-                                    cycles_difference, baseline_cycles
-                                )
-                                if cycles_difference is not None
-                                and baseline_cycles is not None
-                                else ""
-                            ),
-                            "confirmed_outlier_count": confirmed_outlier_count,
-                            "phase_correlation": (
-                                phase_correlation
-                                if phase_correlation is not None
-                                else ""
-                            ),
-                            "phase_weight": phase_weight,
-                            "overall_weighted_correlation": (
-                                overall_weighted_correlation
-                                if overall_weighted_correlation is not None
-                                else ""
-                            ),
-                            "phase_weighting": (
-                                "Phase I=3; Phase II=2; Phase III=0; other=0"
-                            ),
-                            "correlation_method": (
-                                "Pearson on compare values interpolated at baseline "
-                                "times; Fisher-z aggregate weighted 3:2:0"
-                            ),
-                            "smooth": phase["smooth"],
-                        }
-                    )
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, csv.Error) as exc:
             QMessageBox.warning(
-                self, "Export baseline ranges", f"Failed to save CSV:\n{exc}"
+                self, "Export ranges", f"Failed to save CSV:\n{exc}"
             )
             return
         QMessageBox.information(
             self,
-            "Export baseline ranges",
-            f"Saved {len(self._phase_ranges)} baseline ranges:\n{path}",
+            "Export ranges",
+            f"Saved {len(ranges)} vibration ranges ({cycle_count} cycles):\n{path}",
         )
 
-    def _save_report_table(self):
-        if not self._phase_ranges:
-            QMessageBox.information(
-                self, "Export report table", "There are no baseline ranges to report."
-            )
-            return
-
-        start_dir = self._csv_start_dir()
-        suggested = (
-            os.path.join(start_dir, "comparison_report.docx")
-            if start_dir
-            else "comparison_report.docx"
-        )
-        path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Export comparison report table",
-            suggested,
-            "Word documents (*.docx);;All files (*)",
-        )
-        if not path:
-            return
-        if not path.lower().endswith(".docx"):
-            path += ".docx"
-
-        offset = (
-            float(self.offset_spin.value())
-            if self._baseline is not None and self._compare is not None
-            else None
-        )
-        phase_data = {}
-        for phase in self._phase_ranges:
-            label = phase["label"] or "Unlabeled phase"
-            data = phase_data.setdefault(
-                label,
-                {
-                    "ranges": [],
-                    "baseline_amplitude_sum": 0.0,
-                    "baseline_amplitude_count": 0,
-                    "compare_amplitude_sum": 0.0,
-                    "compare_amplitude_count": 0,
-                    "baseline_period_sum": 0.0,
-                    "baseline_period_count": 0,
-                    "compare_period_sum": 0.0,
-                    "compare_period_count": 0,
-                    "baseline_cycles": 0,
-                    "compare_cycles": 0,
-                    "baseline_cycle_ranges": 0,
-                    "compare_cycle_ranges": 0,
-                    "baseline_samples": [],
-                    "compare_samples": [],
-                    "coverage_incomplete": False,
-                    "baseline_amplitudes": [],
-                    "compare_amplitudes": [],
-                    "baseline_periods": [],
-                    "compare_periods": [],
-                    "cycle_checks": [],
-                },
-            )
-            data["ranges"].append(phase)
-            start_s = phase["start_s"]
-            end_s = phase["end_s"]
-
-            baseline_stats = {
-                "cycle_count": None,
-                "sample_count": 0,
-                "amplitudes": [],
-                "mean": None,
-                "std": None,
-            }
-            baseline_period = {"periods": [], "mean": None, "std": None, "sample_count": 0}
-            if self._baseline_extrema is not None:
-                baseline_extrema = self._baseline_extrema["rows"]
-                baseline_stats = _peak_to_peak_stats(
-                    baseline_extrema, start_s, end_s
-                )
-                data["baseline_amplitudes"].extend(baseline_stats["amplitudes"])
-                if baseline_stats["mean"] is not None:
-                    data["baseline_amplitude_sum"] += (
-                        baseline_stats["mean"] * baseline_stats["sample_count"]
-                    )
-                    data["baseline_amplitude_count"] += baseline_stats["sample_count"]
-                data["baseline_cycles"] += baseline_stats["cycle_count"]
-                data["baseline_cycle_ranges"] += 1
-                baseline_period = _cycle_period_stats(
-                    baseline_extrema, start_s, end_s
-                )
-                data["baseline_periods"].extend(baseline_period["periods"])
-                if baseline_period["mean"] is not None:
-                    data["baseline_period_sum"] += (
-                        baseline_period["mean"] * baseline_period["sample_count"]
-                    )
-                    data["baseline_period_count"] += baseline_period["sample_count"]
-
-            compare_stats = {
-                "cycle_count": None,
-                "sample_count": 0,
-                "amplitudes": [],
-                "mean": None,
-                "std": None,
-            }
-            compare_period = {"periods": [], "mean": None, "std": None, "sample_count": 0}
-            if self._compare is not None and offset is not None:
-                compare_mask = (
-                    np.isfinite(self._compare["time_s"])
-                    & np.isfinite(self._compare["px"])
-                )
-                compare_times = self._compare["time_s"][compare_mask]
-                compare_positions = self._compare["px"][compare_mask]
-                if compare_times.size >= 2:
-                    compare_start = start_s - offset
-                    compare_end = end_s - offset
-                    in_range = (
-                        (compare_times >= compare_start)
-                        & (compare_times <= compare_end)
-                    )
-                    if np.count_nonzero(in_range) >= 3:
-                        compare_extrema = find_peak_to_peak_extrema(
-                            compare_times[in_range], compare_positions[in_range]
-                        )
-                        compare_stats = _peak_to_peak_stats(
-                            compare_extrema, compare_start, compare_end
-                        )
-                        data["compare_amplitudes"].extend(
-                            compare_stats["amplitudes"]
-                        )
-                        if compare_stats["mean"] is not None:
-                            data["compare_amplitude_sum"] += (
-                                compare_stats["mean"] * compare_stats["sample_count"]
-                            )
-                            data["compare_amplitude_count"] += (
-                                compare_stats["sample_count"]
-                            )
-                        data["compare_cycles"] += compare_stats["cycle_count"]
-                        data["compare_cycle_ranges"] += 1
-                        compare_period = _cycle_period_stats(
-                            compare_extrema, compare_start, compare_end
-                        )
-                        data["compare_periods"].extend(compare_period["periods"])
-                        if compare_period["mean"] is not None:
-                            data["compare_period_sum"] += (
-                                compare_period["mean"]
-                                * compare_period["sample_count"]
-                            )
-                            data["compare_period_count"] += (
-                                compare_period["sample_count"]
-                            )
-                    coverage = (
-                        max(start_s, float(compare_times[0] + offset)),
-                        min(end_s, float(compare_times[-1] + offset)),
-                    )
-                    if coverage[1] - coverage[0] < end_s - start_s:
-                        data["coverage_incomplete"] = True
-            expected_cycles = (
-                int(phase["expected_cycles"])
-                if phase["expected_cycles"]
-                else baseline_stats["cycle_count"]
-            )
-            phase_key, _weight = _phase_weight(phase["label"])
-            data["cycle_checks"].append(
-                {
-                    "start_s": start_s,
-                    "end_s": end_s,
-                    "expected": expected_cycles,
-                    "baseline": baseline_stats["cycle_count"],
-                    "observed": compare_stats["cycle_count"],
-                }
-            )
-
-            if self._baseline is not None and self._compare is not None:
-                position_key = "mm" if self._use_mm() else "px"
-                baseline_mask = (
-                    np.isfinite(self._baseline["time_s"])
-                    & np.isfinite(self._baseline[position_key])
-                )
-                compare_mask = (
-                    np.isfinite(self._compare["time_s"])
-                    & np.isfinite(self._compare[position_key])
-                )
-                baseline_times = self._baseline["time_s"][baseline_mask]
-                baseline_values = self._baseline[position_key][baseline_mask]
-                compare_times = self._compare["time_s"][compare_mask]
-                compare_values = self._compare[position_key][compare_mask]
-                if baseline_times.size >= 2 and compare_times.size >= 2:
-                    paired_baseline, paired_compare = _aligned_phase_samples(
-                        baseline_times,
-                        baseline_values,
-                        compare_times,
-                        compare_values,
-                        offset,
-                        start_s,
-                        end_s,
-                    )
-                    data["baseline_samples"].append(paired_baseline)
-                    data["compare_samples"].append(paired_compare)
-
-        overall_samples = {}
-        report_sections = []
-        for label, data in phase_data.items():
-            phase_key, _weight = _phase_weight(label)
-            try:
-                if phase_key == "phase_3":
-                    internal_phase_plot = None
-                    client_phase_plot = None
-                else:
-                    internal_phase_plot = _phase_waveform_figure(
-                        self._baseline,
-                        self._compare,
-                        data["ranges"],
-                        offset,
-                        self._use_mm(),
-                    )
-                    client_phase_plot = _phase_waveform_figure(
-                        self._baseline,
-                        self._compare,
-                        data["ranges"],
-                        offset,
-                        self._use_mm(),
-                        client_facing=True,
-                    )
-                phase_boxplot = (
-                    _phase_boxplot_figure(
-                        label,
-                        data["baseline_amplitudes"],
-                        data["compare_amplitudes"],
-                        data["baseline_periods"],
-                        data["compare_periods"],
-                    )
-                    if phase_key == "phase_1"
-                    else None
-                )
-            except (ValueError, RuntimeError) as exc:
-                QMessageBox.warning(
-                    self,
-                    "Export report table",
-                    f"Failed to create report graph for {label}:\n{exc}",
-                )
-                return
-            baseline_amplitude = (
-                data["baseline_amplitude_sum"] / data["baseline_amplitude_count"]
-                if data["baseline_amplitude_count"]
-                else None
-            )
-            compare_amplitude = (
-                data["compare_amplitude_sum"] / data["compare_amplitude_count"]
-                if data["compare_amplitude_count"]
-                else None
-            )
-            baseline_period = (
-                data["baseline_period_sum"] / data["baseline_period_count"]
-                if data["baseline_period_count"]
-                else None
-            )
-            compare_period = (
-                data["compare_period_sum"] / data["compare_period_count"]
-                if data["compare_period_count"]
-                else None
-            )
-            baseline_cycles = (
-                data["baseline_cycles"]
-                if data["baseline_cycle_ranges"]
-                else None
-            )
-            compare_cycles = (
-                data["compare_cycles"]
-                if data["compare_cycle_ranges"]
-                else None
-            )
-            baseline_samples = (
-                np.concatenate(data["baseline_samples"])
-                if data["baseline_samples"]
-                else np.array([], dtype=float)
-            )
-            compare_samples = (
-                np.concatenate(data["compare_samples"])
-                if data["compare_samples"]
-                else np.array([], dtype=float)
-            )
-            phase_key, weight = _phase_weight(label)
-            if phase_key is not None and weight > 0 and baseline_samples.size:
-                if phase_key in overall_samples:
-                    old_weight, (old_baseline, old_compare) = overall_samples[
-                        phase_key
-                    ]
-                    baseline_samples = np.concatenate(
-                        (old_baseline, baseline_samples)
-                    )
-                    compare_samples = np.concatenate((old_compare, compare_samples))
-                    weight = old_weight
-                overall_samples[phase_key] = (
-                    weight,
-                    (baseline_samples, compare_samples),
-                )
-
-            amplitude_difference = (
-                compare_amplitude - baseline_amplitude
-                if compare_amplitude is not None and baseline_amplitude is not None
-                else None
-            )
-            period_difference = (
-                compare_period - baseline_period
-                if compare_period is not None and baseline_period is not None
-                else None
-            )
-            cycle_difference = (
-                compare_cycles - baseline_cycles
-                if compare_cycles is not None and baseline_cycles is not None
-                else None
-            )
-            amplitude_pct = _relative_difference_pct(
-                amplitude_difference, baseline_amplitude
-            )
-            period_pct = _relative_difference_pct(period_difference, baseline_period)
-            cycle_pct = _relative_difference_pct(cycle_difference, baseline_cycles)
-            baseline_max_amplitude = (
-                max(data["baseline_amplitudes"])
-                if data["baseline_amplitudes"]
-                else None
-            )
-            compare_max_amplitude = (
-                max(data["compare_amplitudes"])
-                if data["compare_amplitudes"]
-                else None
-            )
-            max_amplitude_difference = (
-                compare_max_amplitude - baseline_max_amplitude
-                if compare_max_amplitude is not None
-                and baseline_max_amplitude is not None
-                else None
-            )
-            max_amplitude_pct = _relative_difference_pct(
-                max_amplitude_difference, baseline_max_amplitude
-            )
-            baseline_frequencies = [
-                1.0 / period
-                for period in data["baseline_periods"]
-                if period > 0
-            ]
-            compare_frequencies = [
-                1.0 / period
-                for period in data["compare_periods"]
-                if period > 0
-            ]
-            baseline_frequency = (
-                float(np.mean(baseline_frequencies))
-                if baseline_frequencies
-                else None
-            )
-            compare_frequency = (
-                float(np.mean(compare_frequencies))
-                if compare_frequencies
-                else None
-            )
-            frequency_difference = (
-                compare_frequency - baseline_frequency
-                if compare_frequency is not None and baseline_frequency is not None
-                else None
-            )
-            frequency_pct = _relative_difference_pct(
-                frequency_difference, baseline_frequency
-            )
-            baseline_frequency_range = (
-                f"{min(baseline_frequencies):.3f}–"
-                f"{max(baseline_frequencies):.3f} Hz"
-                if baseline_frequencies
-                else None
-            )
-            compare_frequency_range = (
-                f"{min(compare_frequencies):.3f}–"
-                f"{max(compare_frequencies):.3f} Hz"
-                if compare_frequencies
-                else None
-            )
-
-            def format_value(value, suffix="", digits=3):
-                if value is None:
-                    return "—"
-                return f"{value:.{digits}f}{suffix}"
-
-            def comparison_value(value, difference, percent, suffix="", digits=3):
-                if value is None:
-                    return "—"
-                result = format_value(value, suffix, digits)
-                if difference is not None:
-                    result += (
-                        f" (Δ {difference:+.{digits}f}{suffix}, "
-                        f"{percent:+.1f}%)"
-                        if percent is not None
-                        else f" (Δ {difference:+.{digits}f}{suffix})"
-                    )
-                return result
-
-            baseline_cell = (
-                format_value(baseline_amplitude, " px")
-                if baseline_amplitude is not None
-                else "—"
-            )
-            compare_cell = comparison_value(
-                compare_amplitude, amplitude_difference, amplitude_pct, " px"
-            )
-            baseline_amplitude_mm = (
-                baseline_amplitude * _PX_TO_MM
-                if baseline_amplitude is not None
-                else None
-            )
-            compare_amplitude_mm = (
-                compare_amplitude * _PX_TO_MM
-                if compare_amplitude is not None
-                else None
-            )
-            amplitude_difference_mm = (
-                amplitude_difference * _PX_TO_MM
-                if amplitude_difference is not None
-                else None
-            )
-            baseline_max_amplitude_mm = (
-                baseline_max_amplitude * _PX_TO_MM
-                if baseline_max_amplitude is not None
-                else None
-            )
-            compare_max_amplitude_mm = (
-                compare_max_amplitude * _PX_TO_MM
-                if compare_max_amplitude is not None
-                else None
-            )
-            max_amplitude_difference_mm = (
-                max_amplitude_difference * _PX_TO_MM
-                if max_amplitude_difference is not None
-                else None
-            )
-            selected_intervals = []
-            compare_intervals = []
-            for phase_range in data["ranges"]:
-                start_s = phase_range["start_s"]
-                end_s = phase_range["end_s"]
-                duration = end_s - start_s
-                selected_intervals.append(
-                    f"{start_s:.6f}–{end_s:.6f} s ({duration:.6f} s)"
-                )
-                if offset is not None:
-                    compare_intervals.append(
-                        f"{start_s - offset:.6f}–{end_s - offset:.6f} s "
-                        f"({duration:.6f} s)"
-                    )
-            interval_row = (
-                "Selected interval(s): start–end (duration)",
-                "\n".join(selected_intervals) or "—",
-                "\n".join(compare_intervals)
-                if compare_intervals and self._compare is not None
-                else "—",
-            )
-            rows = [interval_row]
-            cycle_results, _cycle_unresolved = _evaluate_cycle_checks(
-                phase_key, data["cycle_checks"]
-            )
-            if phase_key == "phase_1":
-                rows.extend(
-                    [
-                        ("Mean peak-to-peak amplitude", baseline_cell, compare_cell),
-                        (
-                            "Mean peak-to-peak amplitude (mm)",
-                            format_value(baseline_amplitude_mm, " mm"),
-                            comparison_value(
-                                compare_amplitude_mm,
-                                amplitude_difference_mm,
-                                amplitude_pct,
-                                " mm",
-                            ),
-                        ),
-                        (
-                            "Mean frequency",
-                            format_value(baseline_frequency, " Hz"),
-                            comparison_value(
-                                compare_frequency,
-                                frequency_difference,
-                                frequency_pct,
-                                " Hz",
-                            ),
-                        ),
-                        (
-                            "Cycle frequency range (min–max)",
-                            baseline_frequency_range or "—",
-                            compare_frequency_range or "—",
-                        ),
-                        (
-                            "Mean cycle period",
-                            format_value(baseline_period, " s"),
-                            comparison_value(
-                                compare_period, period_difference, period_pct, " s"
-                            ),
-                        ),
-                    ]
-                )
-            elif phase_key == "phase_2":
-                rows.extend(
-                    [
-                        (
-                            "Maximum peak-to-peak amplitude "
-                            "(maximum of detected cycles)",
-                            format_value(baseline_max_amplitude, " px"),
-                            comparison_value(
-                                compare_max_amplitude,
-                                max_amplitude_difference,
-                                max_amplitude_pct,
-                                " px",
-                            ),
-                        ),
-                        (
-                            "Maximum peak-to-peak amplitude (mm)",
-                            format_value(baseline_max_amplitude_mm, " mm"),
-                            comparison_value(
-                                compare_max_amplitude_mm,
-                                max_amplitude_difference_mm,
-                                max_amplitude_pct,
-                                " mm",
-                            ),
-                        ),
-                        (
-                            "Mean cycle period (assessment metric)",
-                            format_value(baseline_period, " s"),
-                            comparison_value(
-                                compare_period, period_difference, period_pct, " s"
-                            ),
-                        ),
-                    ]
-                )
-            elif phase_key not in ("phase_1", "phase_2", "phase_3"):
-                rows.extend(
-                    [
-                        ("Mean peak-to-peak amplitude", baseline_cell, compare_cell),
-                        (
-                            "Mean cycle period",
-                            format_value(baseline_period, " s"),
-                            comparison_value(
-                                compare_period, period_difference, period_pct, " s"
-                            ),
-                        ),
-                    ]
-                )
-            if phase_key in ("phase_1", "phase_2"):
-                rows.append(
-                    (
-                        "Total detected cycles across selected intervals",
-                        format_value(baseline_cycles, digits=0),
-                        comparison_value(
-                            compare_cycles, cycle_difference, cycle_pct, digits=0
-                        ),
-                    )
-                )
-                for result in cycle_results:
-                    check = result["check"]
-                    interval_label = (
-                        f"{check['start_s']:.3f}–{check['end_s']:.3f} s"
-                    )
-                    if phase_key == "phase_1":
-                        baseline_cycle_text = (
-                            f"Expected {result['expected']} cycles"
-                            if result["expected"] is not None
-                            else "Expected count unavailable"
-                        )
-                        if check["observed"] is None:
-                            comparison_cycle_text = "Comparison count unavailable"
-                        else:
-                            comparison_cycle_text = (
-                                f"{check['observed']} cycles; difference "
-                                f"{result['difference']} — {result['status']}"
-                            )
-                    else:
-                        baseline_cycle_text = (
-                            f"{check['baseline']} cycles; reference mean "
-                            f"{result['baseline_mean']:.3g}, SD "
-                            f"{result['baseline_std']:.3g}"
-                            if result["baseline_mean"] is not None
-                            and result["baseline_std"] is not None
-                            and check["baseline"] is not None
-                            else "Reference mean/SD unavailable"
-                        )
-                        if check["observed"] is None:
-                            comparison_cycle_text = "Comparison count unavailable"
-                        elif result["deviations"] is None:
-                            comparison_cycle_text = (
-                                f"{check['observed']} cycles; cannot assess"
-                            )
-                        else:
-                            comparison_cycle_text = (
-                                f"{check['observed']} cycles; difference "
-                                f"{result['difference']:.2f} cycles "
-                                f"({result['deviations']:.2f} SD) — "
-                                f"{result['status']}"
-                            )
-                    rows.append(
-                        (
-                            f"Cycle-count check ({interval_label})",
-                            baseline_cycle_text,
-                            comparison_cycle_text,
-                        )
-                    )
-            if phase_key == "phase_1":
-                rows.extend(
-                    [
-                        (
-                            "Boxplot outlier measurements—amplitude "
-                            "(1.5×IQR rule)",
-                            format_value(
-                                _boxplot_outlier_count(data["baseline_amplitudes"]),
-                                digits=0,
-                            ),
-                            format_value(
-                                _boxplot_outlier_count(data["compare_amplitudes"]),
-                                digits=0,
-                            ),
-                        ),
-                        (
-                            "Boxplot outlier measurements—period (1.5×IQR rule)",
-                            format_value(
-                                _boxplot_outlier_count(data["baseline_periods"]),
-                                digits=0,
-                            ),
-                            format_value(
-                                _boxplot_outlier_count(data["compare_periods"]),
-                                digits=0,
-                            ),
-                        ),
-                    ]
-                )
-            rows.append(
-                (
-                    "Assessment role",
-                    "Reference for overall result"
-                    if phase_key in ("phase_1", "phase_2")
-                    else "Informational only",
-                    "Informational only"
-                    if phase_key == "phase_3"
-                    else "Contributes to overall result"
-                    if phase_key in ("phase_1", "phase_2")
-                    else "Not assessed",
-                )
-            )
-            notes = []
-            if self._baseline_extrema is None:
-                notes.append(
-                    "Baseline peak-to-peak measurements were not available; "
-                    "amplitude, period, or cycle values may be blank."
-                )
-            if self._compare is None:
-                notes.append("Comparison tracking data was not available.")
-            elif data["coverage_incomplete"]:
-                notes.append(
-                    "Comparison data did not cover the full selected time range."
-                )
-            if phase_key == "phase_3":
-                notes.append(
-                    "Phase 3 measurements are informational only and do not "
-                    "affect the device assessment."
-                )
-            internal_plot_data = (
-                internal_phase_plot.getvalue()
-                if internal_phase_plot is not None
-                else None
-            )
-            client_plot_data = (
-                client_phase_plot.getvalue()
-                if client_phase_plot is not None
-                else None
-            )
-            report_sections.append(
-                (
-                    label,
-                    rows,
-                    notes,
-                    internal_plot_data,
-                    client_plot_data,
-                    phase_boxplot.getvalue() if phase_boxplot is not None else None,
-                )
-            )
-            for phase_plot in (internal_phase_plot, client_phase_plot, phase_boxplot):
-                if phase_plot is not None:
-                    phase_plot.close()
-
-        overall_correlation = _weighted_correlation(overall_samples)
-        overall_text = (
-            f"{overall_correlation:.3f}"
-            if overall_correlation is not None
-            else "Not available (insufficient paired, varying samples)"
-        )
-        assessment, assessment_reasons = _assess_baseline_specifications(
-            phase_data,
-            compare_loaded=self._compare is not None,
-        )
-        baseline_name = (
-            self._baseline["name"] if self._baseline is not None else "Not loaded"
-        )
-        compare_name = (
-            self._compare["name"] if self._compare is not None else "Not loaded"
-        )
-        client_path = os.path.splitext(path)[0] + "_CLIENT.docx"
-        try:
-            parent = os.path.dirname(os.path.abspath(path))
-            if parent:
-                os.makedirs(parent, exist_ok=True)
-
-            def add_report_content(document, client_facing):
-                title = document.add_heading(
-                    "NSI Client Report" if client_facing else "NSI Report",
-                    level=1,
-                )
-                title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                metadata = document.add_paragraph()
-                metadata.add_run("Baseline: ").bold = True
-                metadata.add_run(baseline_name)
-                metadata.add_run("    Comparison: ").bold = True
-                metadata.add_run(compare_name)
-                if not client_facing:
-                    metadata.add_run("    Phase offset: ").bold = True
-                    metadata.add_run(
-                        format_value(offset, " s") if offset is not None else "—"
-                    )
-
-                if client_facing:
-                    document.add_heading("Quality assurance summary", level=2)
-                    summary_status = document.add_paragraph()
-                    summary_status.add_run(f"Assessment: {assessment}").bold = True
-                    document.add_paragraph(
-                        _client_assessment_description(assessment)
-                    )
-                    document.add_paragraph(
-                        "Phase 1 and Phase 2 measurements determine the "
-                        "assessment. Phase 3 results are shown for information "
-                        "only. See the appendix for how measurements and the "
-                        "assessment are calculated."
-                    )
-                else:
-                    assessment_line = document.add_paragraph()
-                    assessment_line.add_run("Device assessment: ").bold = True
-                    assessment_line.add_run(assessment)
-                    summary_heading = (
-                        "Reason for failure"
-                        if assessment == "FAIL"
-                        else "Reason for review"
-                        if assessment == "REVIEW"
-                        else "Assessment summary"
-                    )
-                    document.add_paragraph(summary_heading, style="Heading 2")
-                    if assessment == "PASS":
-                        document.add_paragraph(assessment_reasons[0])
-                    else:
-                        for reason in assessment_reasons:
-                            document.add_paragraph(reason, style="List Bullet")
-                    document.add_paragraph(
-                        "Assessment uses Phase 1 and Phase 2 only. The selected "
-                        "baseline is the reference; Phase 3 and correlation "
-                        "scores are informational. The appendix explains the "
-                        "calculations and pass, review, and fail rules."
-                    )
-
-                for (
-                    label,
-                    rows,
-                    notes,
-                    internal_phase_plot,
-                    client_phase_plot,
-                    boxplot,
-                ) in report_sections:
-                    if client_facing:
-                        heading_text = label
-                        phase_plot = client_phase_plot
-                    else:
-                        heading_text = label
-                        phase_plot = internal_phase_plot
-                    heading = document.add_heading(heading_text, level=2)
-                    heading.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                    table = document.add_table(rows=1, cols=3)
-                    table.style = "Table Grid"
-                    table.alignment = WD_TABLE_ALIGNMENT.CENTER
-                    table.autofit = True
-                    header_cells = table.rows[0].cells
-                    headers = ("Measurement", "Baseline", "Comparison")
-                    for cell, text in zip(header_cells, headers):
-                        cell.text = text
-                        cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-                        for run in cell.paragraphs[0].runs:
-                            run.bold = True
-                        shading = OxmlElement("w:shd")
-                        shading.set(qn("w:fill"), "F2F2F2")
-                        cell._tc.get_or_add_tcPr().append(shading)
-
-                    for metric, baseline_value, compare_value in rows:
-                        cells = table.add_row().cells
-                        for cell, text in zip(
-                            cells, (metric, baseline_value, compare_value)
-                        ):
-                            cell.text = str(text)
-                            cell.vertical_alignment = (
-                                WD_CELL_VERTICAL_ALIGNMENT.CENTER
-                            )
-
-                    if phase_plot is not None:
-                        caption = document.add_paragraph(
-                            f"{label} waveform comparison (selected time ranges)"
-                        )
-                        caption.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                        document.add_picture(BytesIO(phase_plot), width=Inches(6.0))
-
-                    if boxplot is not None:
-                        caption = document.add_paragraph(
-                            f"{label} measurement distributions. Circles mark "
-                            "boxplot outliers (1.5×IQR)"
-                        )
-                        caption.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                        document.add_picture(BytesIO(boxplot), width=Inches(6.0))
-
-                    if notes:
-                        notes_paragraph = document.add_paragraph()
-                        notes_paragraph.add_run(
-                            f"Report note ({label}): "
-                        ).bold = True
-                        notes_paragraph.add_run(" ".join(notes))
-
-                appendix = document.add_heading(
-                    "Appendix: Measurement and Assessment Method",
-                    level=1,
-                )
-                appendix.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                document.add_heading("How measurements are calculated", level=2)
-                for explanation in (
-                    "Measurement intervals: Times are elapsed seconds from the "
-                    "start of each recording. Selected start and end markers "
-                    "define each window; the comparison is aligned using the "
-                    "selected time offset.",
-                    "Amplitude: Each cycle amplitude is the distance between "
-                    "a peak and its adjacent bottom. Mean amplitude is the "
-                    "average of accepted cycles. When more than two are "
-                    "available, amplitudes below half the median of the other "
-                    "amplitudes are excluded. The Phase 2 table shows the "
-                    "maximum retained amplitude; the overall assessment uses "
-                    "mean amplitude.",
-                    "Frequency and period: Period is the time between "
-                    "consecutive peaks; mean period is their average. Cycle "
-                    "frequency = 1 / period; mean frequency is the average "
-                    "across cycles. The frequency range is the minimum and "
-                    "maximum cycle frequency.",
-                    "Cycle count: The detected count is the smaller of the "
-                    "number of detected peaks and bottoms within the interval.",
-                    "Standard deviation: Measures variation between values; "
-                    "at least two measurements are required. Sample SD = "
-                    "sqrt(sum((value − mean)²) / (n − 1)).",
-                    "Waveform highlights: Position differences and unusually "
-                    "different cycle amplitudes may be highlighted in the "
-                    "waveform view for visual investigation. They do not "
-                    "determine PASS, REVIEW, or FAIL.",
-                    "Boxplots: Phase 1 boxplots summarize cycle amplitude and "
-                    "period. The box shows the middle 50%, the centre line the "
-                    "median, and the marker the mean; points beyond 1.5 × IQR "
-                    "from the quartiles are statistical outliers, distinct "
-                    "from waveform deviations.",
-                ):
-                    document.add_paragraph(explanation, style="List Bullet")
-
-                document.add_heading("Pass, review, and fail criteria", level=2)
-                for explanation in (
-                    "Only Phase 1 and Phase 2 determine the overall assessment; "
-                    "other phases are informational.",
-                    "Phase 1 cycle count: A difference of 0–1 from the expected "
-                    "count does not require review; a difference of 2 or more "
-                    "triggers REVIEW. If no expected count is entered, the "
-                    "detected baseline count is used.",
-                    "Phase 2 cycle count: Selected baseline ranges establish "
-                    "the reference mean and sample SD; at least two ranges are "
-                    "required. A difference of 20 or more cycles from the "
-                    "baseline mean results in FAIL. A smaller difference over "
-                    "2 SD triggers REVIEW.",
-                    "Amplitude and period: In each assessed phase, comparison "
-                    "mean amplitude and mean period must be within baseline "
-                    "mean ± 3 sample SD. Each check requires at least two "
-                    "baseline measurements and one comparison measurement.",
-                    "Overall result: A definite failure takes precedence. "
-                    "Otherwise, missing or incomplete required data results "
-                    "in INCONCLUSIVE; review findings result in REVIEW; and "
-                    "meeting all required checks results in PASS.",
-                ):
-                    document.add_paragraph(explanation, style="List Bullet")
-                document.add_heading("Additional information", level=2)
-                document.add_paragraph(
-                    f"Pearson correlation ({overall_text}) describes waveform "
-                    "similarity and is informational only. The amplitude "
-                    "sensitivity setting affects visual cycle-amplitude "
-                    "highlights only; it does not change the assessment."
-                )
-
-                if client_facing:
-                    closing = document.add_paragraph(
-                        "Thank you for completing this quality assurance "
-                        "assessment. We appreciate your time and attention to "
-                        "the testing process."
-                    )
-                    closing.alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-            internal_document = Document()
-            add_report_content(internal_document, client_facing=False)
-            client_document = Document()
-            add_report_content(client_document, client_facing=True)
-            internal_document.save(path)
-            client_document.save(client_path)
-        except OSError as exc:
-            QMessageBox.warning(
-                self, "Export report table", f"Failed to save report:\n{exc}"
-            )
-            return
-        QMessageBox.information(
-            self,
-            "Export report table",
-            f"Saved reports:\n{path}\n{client_path}",
-        )
 
     def _use_mm(self):
         series = [item for item in (self._baseline, self._compare) if item is not None]
@@ -3107,6 +1550,11 @@ class CompareWindow(QWidget):
                     offset,
                     self._phase_ranges,
                     baseline_extrema=self._baseline_extrema["rows"],
+                    compare_extrema=(
+                        self._compare_extrema["rows"]
+                        if self._compare_extrema is not None
+                        else []
+                    ),
                     n_sigmas=sensitivity,
                 )
             self._outlier_rows.extend(behavior_findings)

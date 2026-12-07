@@ -1,0 +1,315 @@
+Treatment profile,Phase,Measurement,n,mean,std,variance,median,mode,min,max,p05,p95,q25,q75,iqr,cv_pct,Vibration,Record Type
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),5,1.1546,1.1802655633373365,1.3930268000000003,0.647,,0.567,3.265,0.5818,2.7425999999999995,0.641,0.653,0.01200000000000001,102.22289653016945,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),5,0.2816,0.10711815905811674,0.011474299999999998,0.326,,0.095,0.355,0.134,0.3524,0.29,0.342,0.052000000000000046,38.039118983706224,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),5,-0.33840000000000003,0.013903237033151659,0.00019329999999999977,-0.343,,-0.353,-0.316,-0.35119999999999996,-0.32,-0.344,-0.336,0.007999999999999952,4.108521581900608,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),5,0.6198,0.1019249724061773,0.010388700000000004,0.669,,0.439,0.678,0.4798,0.6764,0.643,0.67,0.027000000000000024,16.44481645791825,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),5,0.30979999999999996,0.05115368999397796,0.002616700000000001,0.334,,0.219,0.339,0.2396,0.3382,0.322,0.335,0.013000000000000012,16.511843122652667,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),5,0.10939999999999998,0.10487754764486057,0.010999299999999998,0.063,,0.061,0.297,0.0612,0.25039999999999996,0.062,0.064,0.0020000000000000018,95.86613130243198,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),5,15.587399999999999,1.9832430007439836,3.9332528000000004,16.518,,12.08,16.746,12.8574,16.721999999999998,15.967,16.626,0.6590000000000007,12.723372728896312,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,5,10.4,0.8944271909999159,0.7999999999999999,11.0,11.0,9.0,11.0,9.2,11.0,10.0,11.0,1.0,8.600261451922266,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),5,0.95,0.13550461246762047,0.018361500000000006,0.875,,0.826,1.115,0.832,1.1076,0.856,1.078,0.2220000000000001,14.263643417644262,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),5,0.2432,0.031720655730927125,0.0010061999999999996,0.241,,0.215,0.295,0.216,0.285,0.22,0.245,0.024999999999999994,13.043032784098324,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),5,-0.21639999999999998,0.041058494857946264,0.0016857999999999999,-0.219,,-0.271,-0.171,-0.2646,-0.17320000000000002,-0.239,-0.182,0.056999999999999995,18.973426459309735,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),5,0.46020000000000005,0.02378444870077926,0.0005657000000000003,0.464,,0.423,0.489,0.43019999999999997,0.4844,0.459,0.466,0.007000000000000006,5.1682852457147455,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),5,0.23020000000000002,0.01223519513534623,0.00014970000000000003,0.232,,0.211,0.245,0.2148,0.2426,0.23,0.233,0.0030000000000000027,5.315028295111307,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),5,0.019,0.0015811388300841901,2.5000000000000015e-06,0.019,,0.017,0.021,0.0172,0.020800000000000003,0.018,0.02,0.0020000000000000018,8.32178331623258,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),5,59.5564,2.7082793984373175,7.334777299999999,59.518,,55.952,63.181,56.4214,62.7112,58.299,60.832,2.5330000000000013,4.547419586202857,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,5,50.4,5.639148871948674,31.799999999999997,48.0,,45.0,59.0,45.4,57.8,47.0,53.0,6.0,11.188787444342607,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Duration (s),5,0.743,0.6591627264947556,0.4344954999999999,0.684,,0.0,1.805,0.10220000000000001,1.5869999999999997,0.511,0.715,0.20399999999999996,88.71638310831166,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,High Peak (mm),4,0.087,0.03925132694147634,0.001540666666666666,0.0765,,0.053,0.142,0.05495,0.13374999999999998,0.06275,0.10074999999999999,0.03799999999999999,45.11646774882338,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Low Peak (mm),4,-0.0435,0.04014556845614054,0.0016116666666666666,-0.051000000000000004,,-0.084,0.012,-0.0792,0.0026999999999999785,-0.06,-0.0345,0.025499999999999995,92.28866311756447,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Peak-to-Peak (mm),4,0.1305,0.010503967504392489,0.00011033333333333339,0.133,,0.116,0.14,0.11810000000000001,0.13940000000000002,0.1265,0.137,0.01050000000000001,8.049017244745201,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Amplitude (mm),4,0.06525,0.0052519837521962445,2.7583333333333348e-05,0.0665,,0.058,0.07,0.059050000000000005,0.06970000000000001,0.06325,0.0685,0.005250000000000005,8.049017244745201,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Period (s),4,0.10300000000000001,0.06551844523999839,0.004292666666666668,0.0735,,0.064,0.201,0.06505,0.18224999999999997,0.06924999999999999,0.10725,0.038000000000000006,63.610141009707164,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Frequency (Hz),4,49.88375,2.6687047263919395,7.121984916666675,48.864999999999995,,48.013,53.792,48.0646,53.12915,48.271,50.47775,2.2067499999999995,5.349847849032881,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Count,5,7.2,4.08656334834051,16.7,9.0,9.0,0.0,10.0,1.6,9.8,8.0,9.0,1.0,56.75782428250709,All Vibrations,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),1,3.265,,,3.265,3.265,3.265,3.265,3.265,3.265,3.265,3.265,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),1,0.095,,,0.095,0.095,0.095,0.095,0.095,0.095,0.095,0.095,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),1,-0.344,,,-0.344,-0.344,-0.344,-0.344,-0.344,-0.344,-0.344,-0.344,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),1,0.439,,,0.439,0.439,0.439,0.439,0.439,0.439,0.439,0.439,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),1,0.219,,,0.219,0.219,0.219,0.219,0.219,0.219,0.219,0.219,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),1,0.297,,,0.297,0.297,0.297,0.297,0.297,0.297,0.297,0.297,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),1,12.08,,,12.08,12.08,12.08,12.08,12.08,12.08,12.08,12.08,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,1,11.0,,,11.0,11.0,11.0,11.0,11.0,11.0,11.0,11.0,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),1,0.653,,,0.653,0.653,0.653,0.653,0.653,0.653,0.653,0.653,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),1,0.29,,,0.29,0.29,0.29,0.29,0.29,0.29,0.29,0.29,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),1,-0.353,,,-0.353,-0.353,-0.353,-0.353,-0.353,-0.353,-0.353,-0.353,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),1,0.643,,,0.643,0.643,0.643,0.643,0.643,0.643,0.643,0.643,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),1,0.322,,,0.322,0.322,0.322,0.322,0.322,0.322,0.322,0.322,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),1,0.062,,,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.062,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),1,16.746,,,16.746,16.746,16.746,16.746,16.746,16.746,16.746,16.746,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,1,11.0,,,11.0,11.0,11.0,11.0,11.0,11.0,11.0,11.0,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),1,0.567,,,0.567,0.567,0.567,0.567,0.567,0.567,0.567,0.567,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),1,0.326,,,0.326,0.326,0.326,0.326,0.326,0.326,0.326,0.326,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),1,-0.343,,,-0.343,-0.343,-0.343,-0.343,-0.343,-0.343,-0.343,-0.343,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),1,0.669,,,0.669,0.669,0.669,0.669,0.669,0.669,0.669,0.669,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),1,0.334,,,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),1,0.063,,,0.063,0.063,0.063,0.063,0.063,0.063,0.063,0.063,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),1,16.518,,,16.518,16.518,16.518,16.518,16.518,16.518,16.518,16.518,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,1,9.0,,,9.0,9.0,9.0,9.0,9.0,9.0,9.0,9.0,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),1,0.641,,,0.641,0.641,0.641,0.641,0.641,0.641,0.641,0.641,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),1,0.342,,,0.342,0.342,0.342,0.342,0.342,0.342,0.342,0.342,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),1,-0.336,,,-0.336,-0.336,-0.336,-0.336,-0.336,-0.336,-0.336,-0.336,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),1,0.678,,,0.678,0.678,0.678,0.678,0.678,0.678,0.678,0.678,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),1,0.339,,,0.339,0.339,0.339,0.339,0.339,0.339,0.339,0.339,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),1,0.064,,,0.064,0.064,0.064,0.064,0.064,0.064,0.064,0.064,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),1,15.967,,,15.967,15.967,15.967,15.967,15.967,15.967,15.967,15.967,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,1,10.0,,,10.0,10.0,10.0,10.0,10.0,10.0,10.0,10.0,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),1,0.647,,,0.647,0.647,0.647,0.647,0.647,0.647,0.647,0.647,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),1,0.355,,,0.355,0.355,0.355,0.355,0.355,0.355,0.355,0.355,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),1,-0.316,,,-0.316,-0.316,-0.316,-0.316,-0.316,-0.316,-0.316,-0.316,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),1,0.67,,,0.67,0.67,0.67,0.67,0.67,0.67,0.67,0.67,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),1,0.335,,,0.335,0.335,0.335,0.335,0.335,0.335,0.335,0.335,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),1,0.061,,,0.061,0.061,0.061,0.061,0.061,0.061,0.061,0.061,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),1,16.626,,,16.626,16.626,16.626,16.626,16.626,16.626,16.626,16.626,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,1,11.0,,,11.0,11.0,11.0,11.0,11.0,11.0,11.0,11.0,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),1,1.078,,,1.078,1.078,1.078,1.078,1.078,1.078,1.078,1.078,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),1,0.215,,,0.215,0.215,0.215,0.215,0.215,0.215,0.215,0.215,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),1,-0.271,,,-0.271,-0.271,-0.271,-0.271,-0.271,-0.271,-0.271,-0.271,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),1,0.489,,,0.489,0.489,0.489,0.489,0.489,0.489,0.489,0.489,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),1,0.245,,,0.245,0.245,0.245,0.245,0.245,0.245,0.245,0.245,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),1,0.021,,,0.021,0.021,0.021,0.021,0.021,0.021,0.021,0.021,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),1,58.299,,,58.299,58.299,58.299,58.299,58.299,58.299,58.299,58.299,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,1,53.0,,,53.0,53.0,53.0,53.0,53.0,53.0,53.0,53.0,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),1,0.856,,,0.856,0.856,0.856,0.856,0.856,0.856,0.856,0.856,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),1,0.22,,,0.22,0.22,0.22,0.22,0.22,0.22,0.22,0.22,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),1,-0.239,,,-0.239,-0.239,-0.239,-0.239,-0.239,-0.239,-0.239,-0.239,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),1,0.459,,,0.459,0.459,0.459,0.459,0.459,0.459,0.459,0.459,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),1,0.23,,,0.23,0.23,0.23,0.23,0.23,0.23,0.23,0.23,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),1,0.018,,,0.018,0.018,0.018,0.018,0.018,0.018,0.018,0.018,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),1,59.518,,,59.518,59.518,59.518,59.518,59.518,59.518,59.518,59.518,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,1,47.0,,,47.0,47.0,47.0,47.0,47.0,47.0,47.0,47.0,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),1,1.115,,,1.115,1.115,1.115,1.115,1.115,1.115,1.115,1.115,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),1,0.241,,,0.241,0.241,0.241,0.241,0.241,0.241,0.241,0.241,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),1,-0.182,,,-0.182,-0.182,-0.182,-0.182,-0.182,-0.182,-0.182,-0.182,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),1,0.423,,,0.423,0.423,0.423,0.423,0.423,0.423,0.423,0.423,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),1,0.211,,,0.211,0.211,0.211,0.211,0.211,0.211,0.211,0.211,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),1,0.019,,,0.019,0.019,0.019,0.019,0.019,0.019,0.019,0.019,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),1,60.832,,,60.832,60.832,60.832,60.832,60.832,60.832,60.832,60.832,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,1,59.0,,,59.0,59.0,59.0,59.0,59.0,59.0,59.0,59.0,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),1,0.875,,,0.875,0.875,0.875,0.875,0.875,0.875,0.875,0.875,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),1,0.245,,,0.245,0.245,0.245,0.245,0.245,0.245,0.245,0.245,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),1,-0.219,,,-0.219,-0.219,-0.219,-0.219,-0.219,-0.219,-0.219,-0.219,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),1,0.464,,,0.464,0.464,0.464,0.464,0.464,0.464,0.464,0.464,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),1,0.232,,,0.232,0.232,0.232,0.232,0.232,0.232,0.232,0.232,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),1,0.02,,,0.02,0.02,0.02,0.02,0.02,0.02,0.02,0.02,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),1,55.952,,,55.952,55.952,55.952,55.952,55.952,55.952,55.952,55.952,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,1,45.0,,,45.0,45.0,45.0,45.0,45.0,45.0,45.0,45.0,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),1,0.826,,,0.826,0.826,0.826,0.826,0.826,0.826,0.826,0.826,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),1,0.295,,,0.295,0.295,0.295,0.295,0.295,0.295,0.295,0.295,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),1,-0.171,,,-0.171,-0.171,-0.171,-0.171,-0.171,-0.171,-0.171,-0.171,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),1,0.466,,,0.466,0.466,0.466,0.466,0.466,0.466,0.466,0.466,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),1,0.233,,,0.233,0.233,0.233,0.233,0.233,0.233,0.233,0.233,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),1,0.017,,,0.017,0.017,0.017,0.017,0.017,0.017,0.017,0.017,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),1,63.181,,,63.181,63.181,63.181,63.181,63.181,63.181,63.181,63.181,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,1,48.0,,,48.0,48.0,48.0,48.0,48.0,48.0,48.0,48.0,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Duration (s),1,0.684,,,0.684,0.684,0.684,0.684,0.684,0.684,0.684,0.684,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,High Peak (mm),1,0.053,,,0.053,0.053,0.053,0.053,0.053,0.053,0.053,0.053,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Low Peak (mm),1,-0.084,,,-0.084,-0.084,-0.084,-0.084,-0.084,-0.084,-0.084,-0.084,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Peak-to-Peak (mm),1,0.136,,,0.136,0.136,0.136,0.136,0.136,0.136,0.136,0.136,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Amplitude (mm),1,0.068,,,0.068,0.068,0.068,0.068,0.068,0.068,0.068,0.068,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Period (s),1,0.076,,,0.076,0.076,0.076,0.076,0.076,0.076,0.076,0.076,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Frequency (Hz),1,48.357,,,48.357,48.357,48.357,48.357,48.357,48.357,48.357,48.357,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Count,1,9.0,,,9.0,9.0,9.0,9.0,9.0,9.0,9.0,9.0,0.0,,Vibration 1,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Duration (s),1,0.511,,,0.511,0.511,0.511,0.511,0.511,0.511,0.511,0.511,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,High Peak (mm),1,0.066,,,0.066,0.066,0.066,0.066,0.066,0.066,0.066,0.066,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Low Peak (mm),1,-0.05,,,-0.05,-0.05,-0.05,-0.05,-0.05,-0.05,-0.05,-0.05,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Peak-to-Peak (mm),1,0.116,,,0.116,0.116,0.116,0.116,0.116,0.116,0.116,0.116,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Amplitude (mm),1,0.058,,,0.058,0.058,0.058,0.058,0.058,0.058,0.058,0.058,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Period (s),1,0.064,,,0.064,0.064,0.064,0.064,0.064,0.064,0.064,0.064,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Frequency (Hz),1,49.373,,,49.373,49.373,49.373,49.373,49.373,49.373,49.373,49.373,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Count,1,8.0,,,8.0,8.0,8.0,8.0,8.0,8.0,8.0,8.0,0.0,,Vibration 2,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Duration (s),1,0.0,,,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,High Peak (mm),0,,,,,,,,,,,,,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Low Peak (mm),0,,,,,,,,,,,,,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Peak-to-Peak (mm),0,,,,,,,,,,,,,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Amplitude (mm),0,,,,,,,,,,,,,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Period (s),0,,,,,,,,,,,,,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Frequency (Hz),0,,,,,,,,,,,,,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Count,1,0.0,,,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,,Vibration 3,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Duration (s),1,0.715,,,0.715,0.715,0.715,0.715,0.715,0.715,0.715,0.715,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,High Peak (mm),1,0.087,,,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Low Peak (mm),1,-0.052,,,-0.052,-0.052,-0.052,-0.052,-0.052,-0.052,-0.052,-0.052,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Peak-to-Peak (mm),1,0.14,,,0.14,0.14,0.14,0.14,0.14,0.14,0.14,0.14,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Amplitude (mm),1,0.07,,,0.07,0.07,0.07,0.07,0.07,0.07,0.07,0.07,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Period (s),1,0.071,,,0.071,0.071,0.071,0.071,0.071,0.071,0.071,0.071,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Frequency (Hz),1,53.792,,,53.792,53.792,53.792,53.792,53.792,53.792,53.792,53.792,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Count,1,10.0,,,10.0,10.0,10.0,10.0,10.0,10.0,10.0,10.0,0.0,,Vibration 4,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Duration (s),1,1.805,,,1.805,1.805,1.805,1.805,1.805,1.805,1.805,1.805,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,High Peak (mm),1,0.142,,,0.142,0.142,0.142,0.142,0.142,0.142,0.142,0.142,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Low Peak (mm),1,0.012,,,0.012,0.012,0.012,0.012,0.012,0.012,0.012,0.012,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Peak-to-Peak (mm),1,0.13,,,0.13,0.13,0.13,0.13,0.13,0.13,0.13,0.13,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Amplitude (mm),1,0.065,,,0.065,0.065,0.065,0.065,0.065,0.065,0.065,0.065,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Period (s),1,0.201,,,0.201,0.201,0.201,0.201,0.201,0.201,0.201,0.201,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Frequency (Hz),1,48.013,,,48.013,48.013,48.013,48.013,48.013,48.013,48.013,48.013,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 3,Cycle Count,1,9.0,,,9.0,9.0,9.0,9.0,9.0,9.0,9.0,9.0,0.0,,Vibration 5,Phase Summary
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),52,0.11084615384615382,0.24484019475018637,0.05994672096530919,0.055,0.055,0.037,1.466,0.049,0.09784999999999994,0.055,0.074,0.018999999999999996,220.88289602723273,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),52,0.2785384615384615,0.1159836806536975,0.013452214177978884,0.324,0.357,-0.073,0.371,-0.0569,0.357,0.27625,0.34624999999999995,0.06999999999999995,41.64009523606925,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),52,-0.3382884615384615,0.0749445119021626,0.005616679864253392,-0.34,-0.345; -0.336,-0.483,-0.123,-0.46605,-0.1628500000000001,-0.36175,-0.32575,0.03600000000000003,22.154025461386254,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),52,0.616846153846154,0.15844716873151973,0.025105505279034688,0.6665000000000001,0.682,0.053,0.71,0.16325000000000003,0.6952499999999999,0.64,0.684,0.04400000000000004,25.686659103501132,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),52,0.3084230769230769,0.0791224779429784,0.006260366515837104,0.3335,0.342,0.027,0.355,0.08190000000000001,0.3479,0.3195,0.342,0.02250000000000002,25.6538773727078,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),50,0.11379999999999998,0.24932316542256266,0.06216204081632654,0.058499999999999996,0.055,0.049,1.466,0.055,0.09914999999999996,0.055,0.074,0.018999999999999996,219.08889755936966,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),50,15.498800000000001,3.9945348328199928,15.95630853061225,17.134,18.036,0.682,20.29,10.12085,18.036,13.527,18.036,4.509000000000002,25.77318781337905,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,52,10.461538461538462,0.778675055224552,0.6063348416289592,11.0,11.0,9.0,11.0,9.0,11.0,10.0,11.0,1.0,7.443217439646453,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Start (s),52,7.322557692307692,3.7257832728979734,13.881460996606334,7.5715,,0.037,12.426,0.23620000000000002,12.284749999999999,5.2305,10.030999999999999,4.800499999999999,50.880900218947936,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle End (s),52,7.4335576923076925,3.6457218517237084,13.291287820135747,7.6425,,0.099,12.463,0.9204500000000002,12.3402,5.3075,10.0915,4.784,49.044105159718235,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),252,0.01859920634920635,0.008608464249686287,7.410565673812689e-05,0.018,0.018,0.006,0.068,0.012,0.031,0.012,0.018,0.005999999999999998,46.284040770662344,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),252,0.24274206349206348,0.09514405588907718,0.009052391371023842,0.2565,0.164; 0.234; 0.322; 0.344,-0.037,0.427,0.07154999999999999,0.37489999999999996,0.18675,0.3155,0.12875,39.195537238311374,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),251,-0.21567330677290836,0.1301593056397487,0.016941444844621515,-0.235,-0.282; -0.271,-0.515,0.14,-0.4165,-0.005,-0.307,-0.111,0.196,60.35021560493761,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),251,0.459003984063745,0.18367365620595608,0.03373601198406375,0.482,0.213; 0.411; 0.436; 0.592; 0.593,0.05,0.789,0.115,0.74,0.3345,0.598,0.26349999999999996,40.01569977232443,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),251,0.22947808764940242,0.09183442991562743,0.008433562517928287,0.241,0.205; 0.294; 0.296,0.025,0.394,0.0575,0.37,0.1675,0.2985,0.13099999999999998,40.01882308516203,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),250,0.0187,0.008568294033855423,7.341566265060243e-05,0.018,0.018,0.012,0.068,0.012,0.031,0.012,0.018,0.005999999999999998,45.81975419174022,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),250,59.65032,18.143547505655004,329.18831608995987,54.107,54.107,14.756,81.161,32.464,81.161,54.107,81.161,27.054000000000002,30.416513282166807,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,252,50.904761904761905,5.201024372636424,27.050654524758112,48.0,59.0,45.0,59.0,45.0,59.0,47.0,53.0,6.0,10.217166681512152,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Start (s),252,8.360900793650794,3.143315049446849,9.880429500079048,8.477,,3.358,13.288,3.78375,13.09685,5.997,10.78725,4.79025,37.59541139196221,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle End (s),252,8.37975,3.1423053133441563,9.874082682270917,8.4925,,3.413,13.307,3.8049,13.109399999999999,6.02325,10.815249999999999,4.791999999999999,37.49879546936551,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Duration (s),36,0.10297222222222223,0.2804841208758386,0.07867134206349206,0.018,0.012,0.012,1.62,0.012,0.38375,0.012,0.04,0.028,272.3881400466736,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,High Peak (mm),36,0.0875,0.04552958222016601,0.002072942857142857,0.083,0.085; 0.118,0.001,0.175,0.0165,0.1655,0.05575,0.118,0.06224999999999999,52.0338082516183,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Low Peak (mm),36,-0.04358333333333334,0.06757276501245581,0.004566078571428572,-0.0395,-0.054,-0.285,0.047,-0.126,0.039,-0.0555,-0.02,0.035500000000000004,155.04267306873223,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Peak-to-Peak (mm),36,0.13105555555555556,0.05675055415434634,0.0032206253968253967,0.1175,,0.055,0.317,0.072,0.22375,0.0945,0.15225,0.057749999999999996,43.302669553973466,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Amplitude (mm),36,0.06552777777777778,0.028374521882553228,0.000805113492063492,0.058499999999999996,0.038; 0.041,0.027,0.158,0.03625,0.11224999999999999,0.04725,0.07625,0.028999999999999998,43.301517073841296,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Period (s),36,0.10297222222222223,0.2804841208758386,0.07867134206349206,0.018,0.012,0.012,1.62,0.012,0.38375,0.012,0.04,0.028,272.3881400466736,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Frequency (Hz),36,50.00658333333334,29.183682478276406,851.6873229928573,54.107,81.161,0.617,81.161,2.61675,81.161,25.363,81.161,55.798,58.359680931896776,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Count,36,9.055555555555555,0.7149203529842405,0.5111111111111111,9.0,9.0,8.0,10.0,8.0,10.0,9.0,10.0,1.0,7.894825983875049,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Start (s),36,9.095805555555556,3.5489154465590467,12.594800846825397,11.1105,,4.448,13.492,4.48025,13.452,6.244999999999999,12.032,5.787000000000001,39.01705489286139,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle End (s),36,9.19902777777778,3.6021577460985488,12.975540427777778,11.126,,4.466,15.112,4.494,13.46875,6.287,12.19175,5.904750000000001,39.158026621034146,All Vibrations,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),11,0.2968181818181818,0.5068206424726243,0.2568671636363636,0.074,0.055; 0.062; 0.08,0.055,1.466,0.055,1.3119999999999998,0.062,0.0925,0.0305,170.7512118590771,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),11,0.09499999999999999,0.13625197246278675,0.0185646,0.206,0.206,-0.073,0.222,-0.07150000000000001,0.2165,-0.058,0.209,0.267,143.4231289081966,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),11,-0.3440909090909091,0.1608816052539597,0.025882890909090912,-0.448,,-0.483,-0.123,-0.4795,-0.1245,-0.4665,-0.16149999999999998,0.30500000000000005,46.75555238556292,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),11,0.43881818181818183,0.28469802183430015,0.08105296363636363,0.655,0.053,0.053,0.692,0.053,0.691,0.1575,0.6795,0.522,64.8783559183199,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),11,0.21954545454545454,0.1421776097958913,0.02021447272727273,0.327,0.027,0.027,0.346,0.027,0.3455,0.079,0.34,0.261,64.75998789874966,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),11,0.2968181818181818,0.5068206424726243,0.2568671636363636,0.074,0.055; 0.062; 0.08,0.055,1.466,0.055,1.3119999999999998,0.062,0.0925,0.0305,170.7512118590771,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),11,12.080363636363638,6.141311362774685,37.71570525454546,13.527,12.486; 16.232; 18.036,0.682,18.036,0.7725,18.036,11.017,16.232,5.215,50.83713990436887,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,11,11.0,0.0,0.0,11.0,11.0,11.0,11.0,11.0,11.0,11.0,11.0,0.0,0.0,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Start (s),11,1.8622727272727273,1.4431388076625955,2.0826496181818177,2.908,,0.037,3.234,0.068,3.197,0.23099999999999998,3.0774999999999997,2.8465,77.4934190104396,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle End (s),11,2.159090909090909,1.363766068982907,1.8598578909090908,2.988,,0.099,3.302,0.139,3.268,0.8624999999999999,3.1325000000000003,2.2700000000000005,63.16390214236621,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),11,0.05927272727272728,0.013885898668007835,0.0001928181818181818,0.055,0.055; 0.062,0.037,0.086,0.043,0.08299999999999999,0.052000000000000005,0.062,0.009999999999999995,23.427129654614443,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),11,0.29009090909090907,0.016670060260566208,0.0002778909090909087,0.281,,0.271,0.319,0.2725,0.315,0.2775,0.303,0.025499999999999967,5.74649523241079,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),11,-0.353,0.03005328601001893,0.0009031999999999995,-0.359,-0.377,-0.385,-0.28,-0.381,-0.30500000000000005,-0.376,-0.3405,0.035499999999999976,8.513678756379301,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),11,0.6431818181818183,0.027621796400010584,0.0007629636363636376,0.637,,0.599,0.682,0.606,0.6805000000000001,0.626,0.666,0.040000000000000036,4.294554917316132,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),11,0.3215454545454546,0.013786686595144157,0.00019007272727272762,0.318,,0.299,0.341,0.3025,0.34,0.3135,0.333,0.019500000000000017,4.287632246157357,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),10,0.06150000000000001,0.012393994961718804,0.0001536111111111111,0.058499999999999996,0.055; 0.062,0.049,0.086,0.049,0.08329999999999999,0.055,0.062,0.006999999999999999,20.152837336128133,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),10,16.7464,2.8981883690026464,8.399495822222221,17.134,16.232; 18.036,11.594,20.29,11.9954,20.29,16.232,18.036,1.804000000000002,17.30633669924668,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,11,11.0,0.0,0.0,11.0,11.0,11.0,11.0,11.0,11.0,11.0,11.0,0.0,0.0,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Start (s),11,5.441454545454545,0.2064584043512707,0.04262507272727279,5.434,,5.132,5.748,5.1625,5.720000000000001,5.286,5.603,0.31700000000000017,3.794176770689618,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle End (s),11,5.500818181818182,0.20242224096270567,0.040974763636363674,5.495,,5.193,5.785,5.218,5.766500000000001,5.3565000000000005,5.6615,0.3049999999999997,3.679856964401597,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),9,0.06255555555555556,0.015067440983052753,0.0002270277777777777,0.055,0.055,0.055,0.092,0.055,0.0896,0.055,0.055,0.0,24.086495354791257,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),9,0.32555555555555554,0.004275251779460224,1.8277777777777812e-05,0.326,0.326,0.318,0.332,0.3192,0.33080000000000004,0.323,0.328,0.0050000000000000044,1.3132172701413658,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),9,-0.34322222222222215,0.018559214542766732,0.00034444444444444415,-0.351,,-0.364,-0.31,-0.3628,-0.316,-0.354,-0.326,0.02799999999999997,5.407346419064442,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),9,0.669,0.020796634343085412,0.0004324999999999996,0.674,,0.628,0.691,0.6376000000000001,0.6898,0.654,0.684,0.030000000000000027,3.1086149989664293,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),9,0.3344444444444445,0.01033333333333333,0.00010677777777777769,0.337,,0.314,0.345,0.31880000000000003,0.34459999999999996,0.327,0.342,0.015000000000000013,3.0897009966777396,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),9,0.06255555555555556,0.015067440983052753,0.0002270277777777777,0.055,0.055,0.055,0.092,0.055,0.0896,0.055,0.055,0.0,24.086495354791257,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),9,16.518555555555555,3.0172804440054595,9.103981277777782,18.036,18.036,10.821,18.036,11.1302,18.036,18.036,18.036,0.0,18.26600657580306,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,9,9.0,0.0,0.0,9.0,9.0,9.0,9.0,9.0,9.0,9.0,9.0,0.0,0.0,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Start (s),9,7.6048888888888895,0.17294178532416946,0.029908861111111115,7.615,,7.362,7.873,7.384,7.8362,7.473,7.725,0.2519999999999998,2.2740869439505653,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle End (s),9,7.667888888888888,0.17663623951814406,0.031200361111111158,7.67,,7.417,7.929,7.4394,7.9066,7.528,7.781,0.2530000000000001,2.3035837122535487,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),10,0.0639,0.010733643887846808,0.00011521111111111112,0.058499999999999996,0.055,0.055,0.08,0.055,0.08,0.055,0.0725,0.017499999999999995,16.797564769713315,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),10,0.34179999999999994,0.012263767773404703,0.00015039999999999975,0.3455,0.346,0.315,0.354,0.3195,0.35355,0.34325,0.34675,0.003500000000000003,3.5879952526052388,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),10,-0.33619999999999994,0.014257941257028972,0.00020328888888888894,-0.34,-0.344; -0.34,-0.345,-0.297,-0.34454999999999997,-0.31320000000000003,-0.34375,-0.3375,0.006249999999999978,4.24091054640957,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),10,0.6780999999999999,0.017425715352763996,0.00030365555555555485,0.683,0.683; 0.698,0.644,0.698,0.6503,0.698,0.6685000000000001,0.68775,0.01924999999999988,2.5697854819000145,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),10,0.3391,0.008672433978480951,7.521111111111095e-05,0.342,0.342,0.322,0.349,0.32515,0.349,0.3345,0.34349999999999997,0.008999999999999952,2.5574856910884547,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),10,0.0639,0.010733643887846808,0.00011521111111111112,0.058499999999999996,0.055,0.055,0.08,0.055,0.08,0.055,0.0725,0.017499999999999995,16.797564769713315,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),10,15.9667,2.429651829195104,5.903208011111114,17.134,18.036,12.486,18.036,12.486,18.036,13.834249999999999,18.036,4.201750000000002,15.216994301860145,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,10,10.0,0.0,0.0,10.0,10.0,10.0,10.0,10.0,10.0,10.0,10.0,0.0,0.0,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Start (s),10,9.8621,0.1891515853019008,0.03577832222222225,9.86,,9.574,10.147,9.61,10.1137,9.722999999999999,10.00325,0.28025000000000055,1.9179645846412101,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle End (s),10,9.926100000000002,0.18911398679103572,0.035764100000000035,9.931000000000001,,9.654,10.214,9.678749999999999,10.18385,9.77875,10.059000000000001,0.28025000000000055,1.90521943956877,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Duration (s),11,0.058636363636363646,0.01057613093028568,0.00011185454545454543,0.055,0.055,0.037,0.074,0.046,0.074,0.055,0.065,0.010000000000000002,18.036812439246894,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,High Peak (mm),11,0.35454545454545455,0.00810387112883264,6.56727272727272e-05,0.356,0.357,0.337,0.371,0.34299999999999997,0.3645,0.352,0.357,0.0050000000000000044,2.2857072414656163,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Low Peak (mm),11,-0.31563636363636366,0.02312259815536623,0.0005346545454545459,-0.328,-0.336; -0.329; -0.296,-0.339,-0.271,-0.3375,-0.28049999999999997,-0.3325,-0.296,0.03650000000000003,7.3257079409282415,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Peak-to-Peak (mm),11,0.6701818181818182,0.025443341690187547,0.0006473636363636357,0.678,0.693,0.629,0.71,0.635,0.7015,0.651,0.6890000000000001,0.038000000000000034,3.79648343179684,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Amplitude (mm),11,0.335,0.01281405478371307,0.00016419999999999982,0.339,,0.314,0.355,0.317,0.351,0.3255,0.344,0.01849999999999996,3.8250909802128565,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Period (s),10,0.06080000000000001,0.008189424074174365,6.706666666666665e-05,0.055,0.055,0.055,0.074,0.055,0.074,0.055,0.0665,0.011500000000000003,13.469447490418363,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Frequency (Hz),10,16.6258,1.966054639231689,3.8653708444444472,18.036,18.036,13.527,18.036,13.527,18.036,15.125,18.036,2.9110000000000014,11.825323528682464,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Count,11,11.0,0.0,0.0,11.0,11.0,11.0,11.0,11.0,11.0,11.0,11.0,0.0,0.0,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle Start (s),11,12.124272727272727,0.20574940627330654,0.04233281818181815,12.118,,11.816,12.426,11.844000000000001,12.3985,11.969999999999999,12.2875,0.3175000000000008,1.697004108217454,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 1,Cycle End (s),11,12.18309090909091,0.201240380910718,0.040497690909090875,12.186,,11.872,12.463,11.9025,12.4445,12.035,12.343,0.30799999999999983,1.6518006999402286,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),53,0.020113207547169814,0.01238743218153987,0.00015344847605224963,0.018,0.012; 0.018,0.006,0.068,0.012,0.04059999999999997,0.012,0.025,0.013000000000000001,61.588546493584715,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),53,0.21545283018867925,0.06394215115054444,0.004088598693759072,0.234,0.192; 0.234; 0.24; 0.283,0.062,0.321,0.0988,0.29119999999999996,0.176,0.267,0.09100000000000003,29.678027944468475,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),52,-0.27140384615384616,0.1447398287415483,0.02094961802413273,-0.2935,-0.357; -0.336; -0.322,-0.515,0.056,-0.48945,-0.04345000000000008,-0.357,-0.17925,0.17775,53.33005806391633,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),52,0.4890961538461538,0.16924332866805278,0.028643304298642532,0.501,0.608,0.084,0.751,0.1968,0.7415999999999999,0.40149999999999997,0.608,0.20650000000000002,34.60328349285867,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),52,0.24455769230769228,0.08468683103902803,0.007171859351432881,0.2505,0.222; 0.292; 0.304,0.042,0.375,0.09835,0.37079999999999996,0.20074999999999998,0.304,0.10325000000000001,34.62856974152283,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),52,0.020384615384615386,0.012348142427822813,0.00015247662141779788,0.018,0.012; 0.018,0.012,0.068,0.012,0.0417999999999999,0.012,0.025,0.013000000000000001,60.57579304214964,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),52,58.29915384615385,20.07107896157428,402.8482106817497,54.107,54.107; 81.161,14.756,81.161,25.971400000000003,81.161,40.58,81.161,40.581,34.42773631764884,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,53,53.0,0.0,0.0,53.0,53.0,53.0,53.0,53.0,53.0,53.0,53.0,0.0,0.0,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Start (s),53,3.992132075471698,0.2838929265745646,0.08059519375907112,4.029,,3.358,4.429,3.5218,4.3876,3.795,4.214,0.4190000000000005,7.1113109788839015,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle End (s),53,4.012471698113208,0.2760963881142839,0.07622921552975329,4.048,,3.413,4.436,3.567,4.4037999999999995,3.813,4.226,0.4129999999999998,6.880955403227223,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),47,0.018000000000000002,0.005524648326403663,3.052173913043479e-05,0.018,0.018,0.012,0.031,0.012,0.025,0.012,0.0215,0.009499999999999998,30.69249070224257,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),47,0.21987234042553186,0.09481735692813902,0.008990331174838112,0.215,0.164; 0.293; 0.308; 0.376,-0.02,0.376,0.05550000000000001,0.34889999999999993,0.164,0.293,0.12899999999999998,43.12382209814723,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),47,-0.23929787234042552,0.11809077475540239,0.013945431082331181,-0.245,-0.355; -0.339; -0.234,-0.459,0.14,-0.4097,-0.058900000000000056,-0.327,-0.173,0.15400000000000003,49.3488611496747,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),47,0.4591914893617021,0.17558011156782072,0.03082837557816837,0.488,0.51,0.05,0.789,0.1964,0.7122999999999999,0.322,0.6094999999999999,0.2874999999999999,38.23679568013888,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),47,0.22957446808510637,0.08769282968081431,0.007690032377428306,0.244,0.158; 0.205; 0.255,0.025,0.394,0.0987,0.35579999999999995,0.161,0.3045,0.1435,38.19798883223608,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),47,0.018000000000000002,0.005524648326403663,3.052173913043479e-05,0.018,0.018,0.012,0.031,0.012,0.025,0.012,0.0215,0.009499999999999998,30.69249070224257,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),47,59.51780851063829,16.876357886286158,284.81145550601303,54.107,54.107,32.464,81.161,40.58,81.161,47.3435,81.161,33.8175,28.35513992970634,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,47,47.0,0.0,0.0,47.0,47.0,47.0,47.0,47.0,47.0,47.0,47.0,0.0,0.0,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Start (s),47,6.23268085106383,0.24075407860403386,0.05796252636447732,6.235,,5.797,6.635,5.8535,6.5944,6.0435,6.4285,0.3849999999999998,3.8627692377821745,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle End (s),47,6.250893617021277,0.23945302108388178,0.05733774930619793,6.247,,5.828,6.653,5.8767000000000005,6.6113,6.0685,6.447,0.37849999999999984,3.830700628656479,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),59,0.01859322033898305,0.009620593293174941,9.255581531268265e-05,0.018,0.018,0.012,0.062,0.012,0.037,0.012,0.018,0.005999999999999998,51.74247988125082,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),59,0.24115254237288136,0.09723129437323079,0.009453924605493862,0.27,0.322,0.017,0.38,0.0705,0.35239999999999994,0.1675,0.3215,0.154,40.319415012796014,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),59,-0.18171186440677967,0.12666981934411586,0.01604524313267095,-0.188,-0.293; -0.149,-0.42,0.007,-0.3743,-0.006900000000000006,-0.283,-0.057999999999999996,0.22499999999999998,69.70916277681965,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),59,0.4228813559322034,0.19619027399930622,0.03849062361192285,0.424,0.593; 0.599,0.054,0.748,0.1091,0.7267999999999999,0.2515,0.5874999999999999,0.3359999999999999,46.393692047932134,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),59,0.21142372881355934,0.09807917339997184,0.009619524254821743,0.212,0.284,0.027,0.374,0.0546,0.36339999999999995,0.1255,0.294,0.16849999999999998,46.38986075515743,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),59,0.01859322033898305,0.009620593293174941,9.255581531268265e-05,0.018,0.018,0.012,0.062,0.012,0.037,0.012,0.018,0.005999999999999998,51.74247988125082,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),59,60.83235593220339,18.58515389781884,345.40794540561086,54.107,54.107,16.232,81.161,27.054,81.161,54.107,81.161,27.054000000000002,30.551428779992797,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,59,59.0,0.0,0.0,59.0,59.0,59.0,59.0,59.0,59.0,59.0,59.0,0.0,0.0,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Start (s),59,8.512288135593222,0.28862014475822234,0.08330158796025723,8.526,,7.929,9.031,8.0312,8.9348,8.283,8.742,0.4590000000000014,3.3906294072846066,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle End (s),59,8.531186440677965,0.28626347127321145,0.08194677498538874,8.539,,7.984,9.044,8.0501,8.9529,8.3015,8.7575,0.4559999999999995,3.3554942593712953,Vibration 3,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),45,0.019244444444444446,0.00691558041853701,4.782525252525253e-05,0.018,0.018,0.006,0.037,0.012,0.031,0.012,0.025,0.013000000000000001,35.93546406861032,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),45,0.2454444444444444,0.11191200998908911,0.01252429797979798,0.269,0.329,-0.037,0.427,0.047,0.40659999999999996,0.191,0.326,0.135,45.59565821194215,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),45,-0.21868888888888888,0.0921608826066042,0.008493628282828281,-0.233,-0.276; -0.263; -0.194,-0.39,-0.032,-0.3504,-0.07540000000000001,-0.284,-0.134,0.14999999999999997,42.14246232392225,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),45,0.4641111111111111,0.17551485591386456,0.03080546464646464,0.488,0.469; 0.52,0.069,0.776,0.1346,0.7366,0.386,0.571,0.18499999999999994,37.81742167164906,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),45,0.23204444444444444,0.08772269208745652,0.007695270707070706,0.244,0.235; 0.26; 0.285; 0.296,0.034,0.388,0.0674,0.3678,0.193,0.285,0.09199999999999997,37.80426301413085,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),44,0.019545454545454546,0.006690689627800729,4.476532769556025e-05,0.018,0.018,0.012,0.037,0.012,0.031,0.012,0.025,0.013000000000000001,34.23143530502698,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),44,55.95163636363636,17.501567246885394,306.30485609725156,54.107,54.107,27.054,81.161,32.464,81.161,40.58,81.161,40.581,31.27981303914084,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,45,45.0,0.0,0.0,45.0,45.0,45.0,45.0,45.0,45.0,45.0,45.0,0.0,0.0,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Start (s),45,10.668044444444444,0.2546463640169848,0.06484477070707075,10.67,,10.214,11.083,10.2736,11.0436,10.473,10.892,0.4189999999999987,2.387001341652603,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle End (s),45,10.68748888888889,0.25258676477078873,0.06380007373737377,10.695,,10.245,11.089,10.293000000000001,11.0604,10.492,10.917,0.42499999999999893,2.363387390590762,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Duration (s),48,0.016916666666666667,0.005557564648539416,3.0886524822695037e-05,0.018,0.012,0.012,0.031,0.012,0.02889999999999999,0.012,0.018,0.005999999999999998,32.85259890762216,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,High Peak (mm),48,0.2946875,0.08660773791040524,0.007500900265957445,0.3175,0.344,-0.014,0.411,0.17695,0.40185,0.2385,0.353,0.11449999999999999,29.38968836832416,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Low Peak (mm),48,-0.17108333333333334,0.1360118632706523,0.01849922695035461,-0.2135,-0.12,-0.405,0.123,-0.35664999999999997,0.040949999999999966,-0.26425,-0.06974999999999999,0.1945,79.50035846311873,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Peak-to-Peak (mm),48,0.4658333333333333,0.19784502137347176,0.0391426524822695,0.4945,0.411; 0.592,0.053,0.781,0.08975,0.75345,0.33625000000000005,0.6185,0.28225,42.47120315709591,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Amplitude (mm),48,0.23283333333333334,0.09898061992414159,0.009797163120567375,0.2475,0.206; 0.294; 0.296; 0.31,0.026,0.391,0.04455,0.37655,0.16775,0.30925,0.14150000000000001,42.51136145632423,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Period (s),48,0.016916666666666667,0.005557564648539416,3.0886524822695037e-05,0.018,0.012,0.012,0.031,0.012,0.02889999999999999,0.012,0.018,0.005999999999999998,32.85259890762216,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Frequency (Hz),48,63.181374999999996,17.096676738944254,292.29635551595754,54.107,81.161,32.464,81.161,35.3046,81.161,54.107,81.161,27.054000000000002,27.05967817089175,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Count,48,48.0,0.0,0.0,48.0,48.0,48.0,48.0,48.0,48.0,48.0,48.0,0.0,0.0,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle Start (s),48,12.919604166666664,0.23492748900171823,0.05519092508865244,12.928,,12.481,13.288,12.5394,13.2598,12.74525,13.107,0.3617499999999989,1.8183799284489297,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 2,Cycle End (s),48,12.9368125,0.2323543383796174,0.05398853856382974,12.9465,,12.512,13.307,12.56165,13.271799999999999,12.7665,13.12225,0.3557499999999987,1.796071005741309,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Duration (s),9,0.07566666666666667,0.1350212946168122,0.01823075,0.018,0.012; 0.018,0.012,0.425,0.012,0.2993999999999999,0.012,0.055,0.043,178.44223958169013,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,High Peak (mm),9,0.05255555555555556,0.030327838330118054,0.0009197777777777778,0.052,,0.001,0.104,0.009000000000000001,0.0948,0.043,0.064,0.021000000000000005,57.706246294093546,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Low Peak (mm),9,-0.08366666666666665,0.07658981655546641,0.005865999999999998,-0.063,,-0.285,-0.032,-0.20099999999999998,-0.038400000000000004,-0.071,-0.054,0.016999999999999994,91.54161341290808,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Peak-to-Peak (mm),9,0.13633333333333333,0.0633186386461364,0.004009249999999999,0.118,,0.081,0.286,0.0814,0.24359999999999996,0.106,0.129,0.023000000000000007,46.44398922699492,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Amplitude (mm),9,0.06822222222222223,0.03161794497503664,0.0009996944444444443,0.059,0.041,0.041,0.143,0.041,0.12179999999999998,0.053,0.065,0.012000000000000004,46.34552195037943,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Period (s),9,0.07566666666666667,0.1350212946168122,0.01823075,0.018,0.012; 0.018,0.012,0.425,0.012,0.2993999999999999,0.012,0.055,0.043,178.44223958169013,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Frequency (Hz),9,48.35666666666667,31.44613397144393,988.8593417500001,54.107,54.107; 81.161,2.352,81.161,5.0184,81.161,18.036,81.161,63.125,65.0295732503838,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Count,9,9.0,0.0,0.0,9.0,9.0,9.0,9.0,9.0,9.0,9.0,9.0,0.0,0.0,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Start (s),9,4.566333333333334,0.1759936078384666,0.030973749999999974,4.516,,4.448,5.021,4.4552000000000005,4.851,4.485,4.54,0.054999999999999716,3.8541559494517834,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle End (s),9,4.642333333333333,0.2504451037652762,0.06272274999999994,4.528,,4.466,5.132,4.4736,5.0876,4.497,4.596,0.0990000000000002,5.394810880274492,Vibration 1,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Duration (s),8,0.06375,0.12400547222948327,0.015377357142857146,0.018,0.018,0.012,0.37,0.012,0.25344999999999984,0.0165,0.028,0.0115,194.51838781095415,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,High Peak (mm),8,0.06575,0.03877314976703779,0.0015033571428571427,0.07,,0.003,0.122,0.012800000000000002,0.11639999999999999,0.042249999999999996,0.08499999999999999,0.042749999999999996,58.970569987890165,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Low Peak (mm),8,-0.050124999999999996,0.012529251488302997,0.00015698214285714287,-0.049,-0.054,-0.075,-0.031,-0.06765,-0.035550000000000005,-0.054,-0.04475,0.009250000000000001,24.996012944245383,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Peak-to-Peak (mm),8,0.115875,0.04517406809853888,0.0020406964285714286,0.1085,,0.055,0.197,0.062,0.18369999999999997,0.09375,0.13275,0.03900000000000001,38.985172037574,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Amplitude (mm),8,0.057874999999999996,0.022566963844142997,0.0005092678571428572,0.054,,0.027,0.098,0.03085,0.09169999999999999,0.047,0.0665,0.019500000000000003,38.99259411514989,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Period (s),8,0.06375,0.12400547222948327,0.015377357142857146,0.018,0.018,0.012,0.37,0.012,0.25344999999999984,0.0165,0.028,0.0115,194.51838781095415,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Frequency (Hz),8,49.372749999999996,26.29922049225034,691.6489985000001,54.107,54.107,2.705,81.161,11.22715,81.161,37.198499999999996,60.8705,23.672000000000004,53.266671376924194,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Count,8,8.0,0.0,0.0,8.0,8.0,8.0,8.0,8.0,8.0,8.0,8.0,0.0,0.0,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Start (s),8,6.720375000000001,0.05168016336772073,0.0026708392857143037,6.715,,6.653,6.795,6.65965,6.7908,6.681,6.75525,0.07425000000000015,0.7690071367702058,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle End (s),8,6.784375000000001,0.15994636377771856,0.025582839285714278,6.7365,,6.672,7.165,6.6762,7.0355,6.69825,6.7860000000000005,0.08775000000000066,2.357569618096266,Vibration 2,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Duration (s),10,0.0712,0.11412644060183619,0.013024844444444444,0.015,0.012,0.012,0.345,0.012,0.28379999999999983,0.012,0.051000000000000004,0.03900000000000001,160.28994466550026,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,High Peak (mm),10,0.0872,0.031058367990321422,0.0009646222222222223,0.085,0.085,0.038,0.14,0.04745,0.1301,0.06425,0.1105,0.04625,35.61739448431356,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Low Peak (mm),10,-0.0524,0.0826669354834339,0.006833822222222223,-0.0325,,-0.279,0.022,-0.18180000000000002,0.007149999999999964,-0.042499999999999996,-0.022,0.020499999999999997,157.76132725846165,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Peak-to-Peak (mm),10,0.1394,0.07495806234896357,0.005618711111111111,0.112,,0.063,0.317,0.07425,0.2656999999999999,0.0915,0.15975,0.06825,53.771924210160385,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Amplitude (mm),10,0.06970000000000001,0.03747013625690613,0.0014040111111111111,0.056,,0.031,0.158,0.03685,0.13279999999999995,0.04575,0.08025,0.0345,53.75916249197436,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Period (s),10,0.0712,0.11412644060183619,0.013024844444444444,0.015,0.012,0.012,0.345,0.012,0.28379999999999983,0.012,0.051000000000000004,0.03900000000000001,160.28994466550026,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Frequency (Hz),10,53.7924,33.58095463271472,1127.6805140444444,67.634,81.161,2.899,81.161,3.74275,81.161,25.70075,81.161,55.46025,62.426949964520496,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Count,10,10.0,0.0,0.0,10.0,10.0,10.0,10.0,10.0,10.0,10.0,10.0,0.0,0.0,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Start (s),10,11.2087,0.14727302687337007,0.021689344444444387,11.166,,11.101,11.607,11.10955,11.451749999999999,11.13525,11.197,0.06174999999999997,1.3139171079016305,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle End (s),10,11.2802,0.23600743867749419,0.05569951111111118,11.1815,,11.12,11.816,11.125399999999999,11.72195,11.148,11.246500000000001,0.09850000000000136,2.0922274310517026,Vibration 4,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Duration (s),9,0.20044444444444445,0.5324666917073573,0.28352077777777784,0.025,0.012,0.012,1.62,0.012,0.9915999999999995,0.012,0.031,0.019,265.6430280136483,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,High Peak (mm),9,0.14211111111111113,0.02337971580475501,0.0005466111111111112,0.143,,0.115,0.175,0.1158,0.173,0.118,0.164,0.04600000000000001,16.451715578013687,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Low Peak (mm),9,0.012111111111111112,0.029122347280243585,0.000848111111111111,0.022,0.039,-0.028,0.047,-0.026,0.0438,-0.02,0.039,0.059,240.45974818549746,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Peak-to-Peak (mm),9,0.13,0.04030198506277328,0.0016242500000000003,0.122,,0.077,0.192,0.08059999999999999,0.1912,0.108,0.14,0.032000000000000015,31.001526971364058,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Amplitude (mm),9,0.065,0.02021756661915573,0.00040875000000000004,0.061,,0.038,0.096,0.04,0.0956,0.054,0.07,0.016000000000000007,31.103948644854967,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Period (s),9,0.20044444444444445,0.5324666917073573,0.28352077777777784,0.025,0.012,0.012,1.62,0.012,0.9915999999999995,0.012,0.031,0.019,265.6430280136483,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Frequency (Hz),9,48.013444444444445,28.941152512949063,837.5903087777779,40.58,81.161,0.617,81.161,8.4862,81.161,32.464,81.161,48.697,60.277184542417885,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Count,9,9.0,0.0,0.0,9.0,9.0,9.0,9.0,9.0,9.0,9.0,9.0,0.0,0.0,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle Start (s),9,13.389111111111111,0.06560000846883421,0.00430336111111112,13.375,,13.307,13.492,13.3118,13.479600000000001,13.344,13.449,0.10500000000000043,0.48995043751930084,Vibration 5,Cycle Detail
+"C2-(Left, Middle, Right)",Phase 3,Cycle End (s),9,13.589666666666666,0.5738061519363487,0.32925350000000003,13.399,,13.319,15.112,13.329,14.464,13.356,13.461,0.10500000000000043,4.2223710559715615,Vibration 5,Cycle Detail
