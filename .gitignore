@@ -10,6 +10,8 @@ sample-videos/
 
 test/
 tests/
+*tests/*/
+*test/*/
 
 *.json
 !data/json/detection_profiles.json

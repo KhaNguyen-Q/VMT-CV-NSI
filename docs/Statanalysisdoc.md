@@ -24,7 +24,7 @@ mean in standard-deviation units; they do not make final pass/fail decisions.
 | [`treatment_profiles.py`](../app/analysis/treatment_profiles.py) | Defines built-in treatment-profile names and normalizes known spelling/punctuation variants to canonical names. |
 | [`loader.py`](../app/analysis/loader.py) | Defines the supported measurement columns, reads and validates range-export CSVs, normalizes profile names, and builds a per-file ingestion report. |
 | [`statistics.py`](../app/analysis/statistics.py) | Calculates descriptive statistics, derives reference boundaries from those statistics, and writes statistics/range CSVs. |
-| [`plots.py`](../app/analysis/plots.py) | Creates and saves jittered dot plots with median lines for observations and device means. |
+| [`plots.py`](../app/analysis/plots.py) | Creates and saves jittered dot plots for observations, device means, and within-device CV distributions, plus grouped between-device CV plots. |
 | [`comparator_config.py`](../app/analysis/comparator_config.py) | Reads the three range tables and creates an editable `comparator_config.json` describing available profiles, analyses, measurements, and default range selection. |
 | [`runner.py`](../app/analysis/runner.py) | Orchestrates the analyses, statistics, range tables, plots, shared input files, and comparator configuration. It is the package's main workflow module. |
 
@@ -196,6 +196,10 @@ It also creates a dot plot for each standard measurement, using each device's
 phase-summary mean. A median line summarizes devices within each
 profile/phase/FPS cohort. `device_level_fps_comparisons.csv` compares the
 per-device means across FPS cohorts with the same Mann-Whitney U procedure.
+It also saves a between-device CV plot for each measurement. Each point is the
+CV% of device means within a profile/phase/FPS cohort, calculated with
+`summarize_values()`; the plot labels the number of devices contributing to
+that CV.
 
 ### Device-Variability Analysis
 
@@ -215,6 +219,10 @@ pivots them into one row per profile/device/phase/FPS cohort, and saves
 jittered dot plots with a median line for each cohort. The
 `device_variability_fps_comparisons.csv` file reports Mann-Whitney U tests
 across per-device means and variability metrics.
+It also saves within-device CV plots: each point is one device's existing
+`cv_pct` value, with a median line across devices in each profile/phase/FPS
+cohort. This is distinct from the Device-Level Analysis CV, which measures
+variation between device means.
 
 The FPS comparisons are unadjusted, exploratory, independent-sample tests.
 When the same device contributes data to both FPS cohorts, interpret the
@@ -287,6 +295,18 @@ saves. `_safe_name()` converts measurement labels into filename-safe strings.
   with a horizontal line.
 - `save_device_mean_plots()` makes one dot plot per standard measurement using
   individual device means and a median line per profile/phase/FPS cohort.
+- `save_device_level_cv_plots()` plots the CV% across device means for each
+  profile/phase/measurement/FPS cohort and annotates the device count.
+- `save_device_variability_cv_plots()` plots each device's within-device CV%
+  with individual jittered points and a group median.
+
+Both CV plot types use the existing sample-standard-deviation CV calculation
+from `summarize_values()` / `cv_pct`. CV is missing when the sample has fewer
+than two valid values or its mean is zero. CV plots should not be interpreted
+for signed, phase-centered peak measurements, so High Peak and Low Peak are
+excluded from these plots; use SD or IQR for those instead. The current method
+does not define a near-zero cutoff, so unusually large CV values from small
+nonzero means should be reviewed carefully.
 
 The runner supplies analysis-specific directories and filename prefixes;
 the plot helpers do not decide what an analysis group means.

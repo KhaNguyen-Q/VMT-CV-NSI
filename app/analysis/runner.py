@@ -29,7 +29,9 @@ from analysis.loader import CYCLE_DETAIL_NUMERIC_COLUMNS, NUMERIC_COLUMNS
 from analysis.plots import (
     ALL_FPS,
     FPS_GROUP_COLUMN,
+    save_device_level_cv_plots,
     save_device_mean_plots,
+    save_device_variability_cv_plots,
     save_group_dotplots,
 )
 from analysis.statistics import (
@@ -252,6 +254,33 @@ def _device_fps_observations(device_summary):
     return observations
 
 
+def _device_level_cv_observations(device_summary):
+    """Calculate CV across device means for each plotted group."""
+    selected = device_summary[
+        (device_summary["Record Type"] == "Phase Summary")
+        & (device_summary["Vibration"] == ALL_VIBRATIONS)
+    ]
+    group_columns = (
+        "Treatment profile",
+        "Phase",
+        FPS_GROUP_COLUMN,
+        "Measurement",
+    )
+    rows = []
+    for keys, group in selected.groupby(
+        list(group_columns), dropna=False, sort=True
+    ):
+        summary = summarize_values(group["mean"])
+        rows.append(
+            {
+                **dict(zip(group_columns, keys)),
+                "cv_pct": summary["cv_pct"],
+                "n": summary["n"],
+            }
+        )
+    return pd.DataFrame(rows)
+
+
 def _variability_fps_observations(device_summary):
     rows = []
     statistic_labels = (
@@ -315,9 +344,17 @@ def _run_device_analysis_outputs(
     ranges_path = os.path.join(ranges_dir, "device_level_ranges.csv")
     save_ranges(summary, ranges_path)
     outputs["csv_files"].append(ranges_path)
+    plots_dir = _plots_directory(
+        output_dir, DEVICE_ANALYSIS, visualization_root
+    )
     outputs["plots"] = save_device_mean_plots(
         summary,
-        _plots_directory(output_dir, DEVICE_ANALYSIS, visualization_root),
+        plots_dir,
+    )
+    outputs["plots"].extend(
+        save_device_level_cv_plots(
+            _device_level_cv_observations(summary), plots_dir
+        )
     )
     return outputs
 
@@ -410,6 +447,9 @@ def _run_variability_analysis_outputs(
         ("Treatment profile", "Phase"),
         plots_dir,
         "device_variability",
+    )
+    outputs["plots"].extend(
+        save_device_variability_cv_plots(device_summary, plots_dir)
     )
     return outputs
 
