@@ -2,6 +2,7 @@
 
 import os
 
+from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -48,6 +49,17 @@ except ModuleNotFoundError:
     )
 
 
+RAW_TRACKING_WARNING = (
+    "Warning: this file was not recognised as an Export ranges CSV "
+    "(*_ranges.csv).\n"
+    "It produces the old tracking-style report (baseline vs comparison "
+    "waveform, cycle-count and ±3 SD checks).\n"
+    "To get the engineering comparison report with the Phase, Device-level "
+    "and Device-variability verdicts, choose a *_ranges.csv exported with "
+    "\"Export ranges CSV…\" in the comparison window."
+)
+
+
 class BaselineSelectionDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -71,6 +83,9 @@ class BaselineSelectionDialog(QDialog):
         )
         comparison_browse = QPushButton("Browse…", self)
         comparison_browse.clicked.connect(self._browse_comparison)
+        self.comparison_path_input.textChanged.connect(
+            self._update_format_warning
+        )
         comparison_row = QHBoxLayout()
         comparison_row.addWidget(self.comparison_path_input)
         comparison_row.addWidget(comparison_browse)
@@ -125,6 +140,25 @@ class BaselineSelectionDialog(QDialog):
         form.addRow("", self.set_default_check)
         layout.addLayout(form)
 
+        self.raw_tracking_warning = QLabel(RAW_TRACKING_WARNING, self)
+        self.raw_tracking_warning.setObjectName("rawTrackingWarning")
+        self.raw_tracking_warning.setWordWrap(True)
+        self.raw_tracking_warning.setTextInteractionFlags(
+            Qt.TextSelectableByMouse
+        )
+        self.raw_tracking_warning.setStyleSheet(
+            "QLabel#rawTrackingWarning {"
+            " background-color: #FFF3CD;"
+            " border: 2px solid #B8860B;"
+            " border-radius: 4px;"
+            " color: #5C4400;"
+            " font-weight: bold;"
+            " padding: 8px;"
+            "}"
+        )
+        self.raw_tracking_warning.hide()
+        layout.addWidget(self.raw_tracking_warning)
+
         self.status_label = QLabel(self)
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
@@ -137,6 +171,21 @@ class BaselineSelectionDialog(QDialog):
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)
         self._load_registered_baselines()
+
+    def _update_format_warning(self, *_args):
+        """Show the raw-tracking warning when the chosen CSV is not recognised
+        as an Export ranges CSV (browsed or typed path)."""
+        path = self.comparison_path_input.text().strip()
+        if not path or not os.path.isfile(path):
+            self.raw_tracking_warning.hide()
+            return
+        try:
+            input_format = detect_comparison_csv_format(path)
+        except (OSError, ValueError, UnicodeError):
+            # Left to the existing status-line error handling in the browse path.
+            self.raw_tracking_warning.hide()
+            return
+        self.raw_tracking_warning.setVisible(input_format != "range_export")
 
     def _browse_comparison(self):
         path, _ = QFileDialog.getOpenFileName(
