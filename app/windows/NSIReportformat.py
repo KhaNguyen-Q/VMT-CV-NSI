@@ -15,6 +15,7 @@ See: docs/SONIK QA Vision tool -codebase.md §12
 
 import json
 import os
+from io import BytesIO
 
 from docx import Document
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
@@ -34,6 +35,12 @@ def format_value(value, suffix="", digits=3):
     if value is None:
         return "—"
     return f"{value:.{digits}f}{suffix}"
+
+
+def _add_picture(document, image, width):
+    if isinstance(image, bytes):
+        image = BytesIO(image)
+    document.add_picture(image, width=width)
 
 
 def _add_report_metadata(document, baseline_name, compare_name, offset, client_facing):
@@ -197,7 +204,7 @@ def _add_phase_sections(
                 f"{label} waveform comparison (selected time ranges)"
             )
             caption.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            document.add_picture(phase_plot, width=Inches(6.0))
+            _add_picture(document, phase_plot, width=Inches(6.0))
 
         if boxplot is not None:
             caption_text = (
@@ -209,7 +216,7 @@ def _add_phase_sections(
             )
             caption = document.add_paragraph(caption_text)
             caption.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            document.add_picture(boxplot, width=Inches(6.0))
+            _add_picture(document, boxplot, width=Inches(6.0))
 
         if notes:
             notes_paragraph = document.add_paragraph()

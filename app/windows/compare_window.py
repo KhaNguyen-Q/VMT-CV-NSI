@@ -73,6 +73,10 @@ try:
         load_treatment_profiles,
         save_treatment_profiles,
     )
+    from automation.filter import (
+        filter_extrema_by_time,
+        filter_signal_by_time,
+    )
     from automation.phase_detector import detect_phase_ranges_with_auto_refinement
     from automation.signal_features import resample_extrema_signal
 except ModuleNotFoundError:
@@ -81,6 +85,10 @@ except ModuleNotFoundError:
         default_treatment_profiles,
         load_treatment_profiles,
         save_treatment_profiles,
+    )
+    from app.automation.filter import (
+        filter_extrema_by_time,
+        filter_signal_by_time,
     )
     from app.automation.phase_detector import detect_phase_ranges_with_auto_refinement
     from app.automation.signal_features import resample_extrema_signal
@@ -885,6 +893,24 @@ class CompareWindow(QWidget):
         phase_controls.addStretch(1)
         layout.addLayout(phase_controls)
 
+        detection_filter_controls = QHBoxLayout()
+        self.limit_auto_detect_check = QCheckBox(
+            "Limit Auto Detect to blue bounds"
+        )
+        self.limit_auto_detect_check.setEnabled(False)
+        self.limit_auto_detect_check.setToolTip(
+            "When enabled, Auto Detect uses only baseline samples and tagged "
+            "extrema between the blue region edges. The displayed baseline "
+            "trace is clipped to those bounds; include all vibrations you "
+            "want detected."
+        )
+        self.limit_auto_detect_check.toggled.connect(
+            self._on_detection_filter_toggled
+        )
+        detection_filter_controls.addWidget(self.limit_auto_detect_check)
+        detection_filter_controls.addStretch(1)
+        layout.addLayout(detection_filter_controls)
+
         analysis_controls = QHBoxLayout()
         self.range_analysis_btn = QPushButton("Analyze exported range CSVs…")
         self.range_analysis_btn.setToolTip(
@@ -1030,8 +1056,12 @@ class CompareWindow(QWidget):
         self._phase_region.setBounds((float(t[0]), float(t[-1])))
         self._phase_region.setZValue(-10)
         self.plot.addItem(self._phase_region)
+        self._phase_region.sigRegionChanged.connect(
+            self._on_detection_filter_region_changed
+        )
         self.add_phase_btn.setEnabled(True)
         self.auto_detect_phases_btn.setEnabled(True)
+        self.limit_auto_detect_check.setEnabled(True)
         self._align_and_redraw(estimate_offset=True)
 
     def _load_baseline_extrema(self):
@@ -1084,16 +1114,26 @@ class CompareWindow(QWidget):
         try:
             times = self._baseline["time_s"]
             positions = self._baseline["px"]
+            extrema = (
+                self._baseline_extrema["rows"]
+                if self._baseline_extrema is not None
+                else None
+            )
+            if self.limit_auto_detect_check.isChecked():
+                start_s, end_s = self._active_detection_bounds()
+                times, positions = filter_signal_by_time(
+                    times, positions, start_s, end_s
+                )
+                if extrema is not None:
+                    extrema = filter_extrema_by_time(
+                        extrema, start_s, end_s
+                    )
             if self._baseline.get("extrema_only", False):
                 times, positions = resample_extrema_signal(times, positions)
             result = detect_phase_ranges_with_auto_refinement(
                 times,
                 positions,
-                extrema=(
-                    self._baseline_extrema["rows"]
-                    if self._baseline_extrema is not None
-                    else None
-                ),
+                extrema=extrema,
                 profile=selected_profile,
                 profiles=self._treatment_profiles,
                 method=self.detection_method_combo.currentText(),
@@ -1155,6 +1195,65 @@ class CompareWindow(QWidget):
         return (
             f"\nAuto refinement: {outcome}; evaluated {attempts} alternative "
             f"profile(s)."
+        )
+
+    def _active_detection_bounds(self):
+        if self._phase_region is None:
+            raise ValueError("Load a baseline before setting detection bounds.")
+        return tuple(
+            sorted(float(value) for value in self._phase_region.getRegion())
+        )
+
+    def _on_detection_filter_toggled(self, _checked=False):
+        self._update_baseline_plot()
+
+    def _on_detection_filter_region_changed(self, _region=None):
+        if self.limit_auto_detect_check.isChecked():
+            self._update_baseline_plot()
+
+    def _update_baseline_plot(self):
+        if self._baseline is None:
+            return
+        try:
+            times, raw_values, _mean = _series_position(
+                self._baseline, self._use_mm()
+            )
+            smoothed_values = _smooth_phase_ranges(
+                times,
+                raw_values,
+                self._phase_ranges,
+                baseline_extrema=(
+                    self._baseline_extrema["rows"]
+                    if self._baseline_extrema is not None
+                    and not self._use_mm()
+                    else None
+                ),
+            )
+        except (ValueError, KeyError) as exc:
+            QMessageBox.warning(
+                self, "Auto Detect filter", f"Could not filter plot data:\n{exc}"
+            )
+            return
+        self._set_baseline_plot_data(times, raw_values, smoothed_values)
+
+    def _set_baseline_plot_data(self, times, raw_values, smoothed_values):
+        if self.limit_auto_detect_check.isChecked():
+            source_times = times
+            start_s, end_s = self._active_detection_bounds()
+            times, raw_values = filter_signal_by_time(
+                source_times, raw_values, start_s, end_s
+            )
+            smoothed_times, smoothed_values = filter_signal_by_time(
+                source_times,
+                smoothed_values,
+                start_s,
+                end_s,
+            )
+        else:
+            smoothed_times = times
+        self.baseline_curve.setData(x=times, y=raw_values)
+        self.smoothed_baseline_curve.setData(
+            x=smoothed_times, y=smoothed_values
         )
 
     def _show_detection_diagnostics(self):
@@ -1413,6 +1512,7 @@ class CompareWindow(QWidget):
                 self._baseline_extrema["rows"],
                 self._baseline,
                 metadata_dialog.metadata(),
+                time_origin_ranges=self._phase_ranges,
             )
         except (OSError, ValueError, csv.Error) as exc:
             QMessageBox.warning(
@@ -1466,8 +1566,7 @@ class CompareWindow(QWidget):
                     else None
                 ),
             )
-            self.baseline_curve.setData(x=t_b, y=raw_y_b)
-            self.smoothed_baseline_curve.setData(x=t_b, y=y_b)
+            self._set_baseline_plot_data(t_b, raw_y_b, y_b)
         else:
             self.baseline_curve.setData([], [])
             self.smoothed_baseline_curve.setData([], [])

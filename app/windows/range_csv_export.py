@@ -10,8 +10,11 @@ Implementation:
     series has no finite mm; _range_cycle_records: consecutive tops with a
     bottom between, positions via np.interp on the baseline series; trailing
     partial cycle (blank period/frequency) up to tagged_cycle_count;
-    _vibration_numbers groups Phase 1->2->3; write_range_export_csv (csv,
-    floats formatted %.3f; summary = mean of cycles, Duration = sum).
+    _vibration_numbers groups Phase 1->2->3; exported timestamps are relative
+    to the first Phase 1 cycle; Phase 3 summaries include quiet gaps before
+    the next Phase 1; cycle-detail times remain measured cycle bounds.
+    write_range_export_csv (csv, floats formatted %.3f; summary = mean of
+    cycles, Duration = sum).
 Math:
     T_k = t_top,k+1 - t_top,k ; f_k = 1/T_k
     P2P_k = x(t_top,k) - min x(t_bottom in cycle) ; Amplitude = P2P/2
@@ -266,8 +269,36 @@ def _vibration_numbers(ranges):
     return numbers
 
 
-def write_range_export_csv(path, ranges, extrema, baseline, metadata):
-    """Write summary and cycle-detail rows, returning the total cycle count."""
+def _phase1_timestamp_origin(ranges, extrema, baseline):
+    phase1_cycles = []
+    for phase in ranges:
+        if (phase["label"] or "").strip().casefold() != "phase 1":
+            continue
+        phase_mean_mm = _phase_mean_position_mm(
+            baseline, phase["start_s"], phase["end_s"]
+        )
+        phase1_cycles.extend(
+            _range_cycle_records(
+                extrema,
+                phase["start_s"],
+                phase["end_s"],
+                baseline,
+                phase_mean_mm,
+            )
+        )
+    if not phase1_cycles:
+        return 0.0
+    return min(cycle["start_s"] for cycle in phase1_cycles)
+
+
+def write_range_export_csv(
+    path, ranges, extrema, baseline, metadata, time_origin_ranges=None
+):
+    """Write rebased rows, close Phase 3 summary gaps, return cycle count."""
+    origin_ranges = ranges if time_origin_ranges is None else time_origin_ranges
+    time_origin_s = _phase1_timestamp_origin(
+        origin_ranges, extrema, baseline
+    )
     metadata_values = {
         "Client name": metadata.get("Client Name", ""),
         "Device number": metadata.get("Device number", ""),
@@ -281,34 +312,63 @@ def write_range_export_csv(path, ranges, extrema, baseline, metadata):
     if parent:
         os.makedirs(parent, exist_ok=True)
 
+    phase_exports = []
     total_cycles = 0
+    for phase, vibration in zip(ranges, _vibration_numbers(ranges)):
+        phase_mean_mm = _phase_mean_position_mm(
+            baseline, phase["start_s"], phase["end_s"]
+        )
+        cycles = _range_cycle_records(
+            extrema,
+            phase["start_s"],
+            phase["end_s"],
+            baseline,
+            phase_mean_mm,
+        )
+        total_cycles += len(cycles)
+        phase_label = phase["label"] or "Unlabeled phase"
+        phase_start_s = phase["start_s"]
+        if phase_label.strip().casefold() == "phase 1" and cycles:
+            phase_start_s = cycles[0]["start_s"]
+        phase_exports.append(
+            {
+                "phase": phase,
+                "vibration": vibration,
+                "label": phase_label,
+                "start_s": phase_start_s,
+                "end_s": phase["end_s"],
+                "cycles": cycles,
+            }
+        )
+
+    for current, following in zip(phase_exports, phase_exports[1:]):
+        if (
+            current["label"].strip().casefold() == "phase 3"
+            and following["label"].strip().casefold() == "phase 1"
+        ):
+            current["end_s"] = max(
+                current["end_s"], following["start_s"]
+            )
+
     with open(path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(RANGE_EXPORT_COLUMNS)
-        for phase, vibration in zip(ranges, _vibration_numbers(ranges)):
-            phase_mean_mm = _phase_mean_position_mm(
-                baseline, phase["start_s"], phase["end_s"]
-            )
-            cycles = _range_cycle_records(
-                extrema,
-                phase["start_s"],
-                phase["end_s"],
-                baseline,
-                phase_mean_mm,
-            )
-            total_cycles += len(cycles)
-            vibration_name = f"Vibration {vibration}"
-            phase_label = phase["label"] or "Unlabeled phase"
-            phase_start_s = phase["start_s"]
-            if phase_label.strip().casefold() == "phase 1" and cycles:
-                phase_start_s = cycles[0]["start_s"]
+        for phase_export in phase_exports:
+            phase = phase_export["phase"]
+            vibration_name = f"Vibration {phase_export['vibration']}"
+            phase_label = phase_export["label"]
+            cycles = phase_export["cycles"]
             summary = {
                 "Vibration": vibration_name,
                 "Phase": phase_label,
                 "Record Type": "Phase Summary",
                 "Cycle #": "Total cycles",
-                "Cycle Start (s)": f"START ({phase_start_s:.3f})",
-                "Cycle End (s)": f"END ({phase['end_s']:.3f})",
+                "Cycle Start (s)": (
+                    f"START ({phase_export['start_s'] - time_origin_s:.3f})"
+                ),
+                "Cycle End (s)": (
+                    f"END ({phase_export['end_s'] - time_origin_s:.3f})"
+                ),
                 "Duration (s)": sum(cycle["duration_s"] for cycle in cycles),
                 "High Peak (mm)": _mean(cycles, "high_peak_mm"),
                 "Low Peak (mm)": _mean(cycles, "low_peak_mm"),
@@ -327,8 +387,8 @@ def write_range_export_csv(path, ranges, extrema, baseline, metadata):
                     "Phase": phase_label,
                     "Record Type": "Cycle Detail",
                     "Cycle #": cycle_number,
-                    "Cycle Start (s)": cycle["start_s"],
-                    "Cycle End (s)": cycle["end_s"],
+                    "Cycle Start (s)": cycle["start_s"] - time_origin_s,
+                    "Cycle End (s)": cycle["end_s"] - time_origin_s,
                     "Duration (s)": cycle["duration_s"],
                     "High Peak (mm)": cycle["high_peak_mm"],
                     "Low Peak (mm)": cycle["low_peak_mm"],

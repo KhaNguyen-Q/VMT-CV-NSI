@@ -22,6 +22,44 @@ from windows.report_export import _range_export_report_sections
 
 
 class BaselineComparatorTests(unittest.TestCase):
+    def test_save_reports_accepts_plot_bytes(self):
+        from docx import Document
+        from io import BytesIO
+        from matplotlib.figure import Figure
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            report_path = Path(temp_dir) / "report.docx"
+            client_path = Path(temp_dir) / "report_CLIENT.docx"
+            plot = BytesIO()
+            Figure().savefig(plot, format="png")
+            plot_bytes = plot.getvalue()
+            sections = [
+                (
+                    "Phase 1",
+                    [("Amplitude", "1.0", "1.0")],
+                    [],
+                    plot_bytes,
+                    plot_bytes,
+                    None,
+                )
+            ]
+
+            save_reports(
+                report_path,
+                client_path,
+                "baseline",
+                "comparison",
+                None,
+                "PASS",
+                ["Assessment passed."],
+                "Assessment passed.",
+                sections,
+                {},
+            )
+
+            self.assertEqual(len(Document(report_path).inline_shapes), 1)
+            self.assertEqual(len(Document(client_path).inline_shapes), 1)
+
     def _create_analysis_run(self, root):
         root = Path(root)
         ranges_dir = root / "Rangesoutput"

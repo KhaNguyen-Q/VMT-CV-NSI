@@ -129,7 +129,7 @@ class RangeExportTests(unittest.TestCase):
             self.assertEqual(row["Low Peak (mm)"], "-2.000")
             self.assertEqual(row["Peak-to-Peak (mm)"], "4.000")
 
-    def test_phase_one_summary_starts_at_first_cycle_peak(self):
+    def test_phase_one_timestamps_start_at_first_cycle_peak(self):
         phase = [{"label": "Phase 1", "start_s": 0.5, "end_s": 4.0}]
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -140,8 +140,97 @@ class RangeExportTests(unittest.TestCase):
             with path.open(newline="", encoding="utf-8") as handle:
                 rows = list(csv.DictReader(handle))
 
-        self.assertEqual(rows[0]["Cycle Start (s)"], "START (2.000)")
-        self.assertEqual(rows[1]["Cycle Start (s)"], "2.000")
+        self.assertEqual(rows[0]["Cycle Start (s)"], "START (0.000)")
+        self.assertEqual(rows[0]["Cycle End (s)"], "END (2.000)")
+        self.assertEqual(rows[1]["Cycle Start (s)"], "0.000")
+        self.assertEqual(rows[1]["Cycle End (s)"], "2.000")
+
+    def test_phase_three_summary_extends_to_next_phase_one_start(self):
+        baseline = {
+            "time_s": np.arange(0.0, 8.5, 0.5),
+            "px": np.arange(17, dtype=float),
+            "mm": np.arange(17, dtype=float),
+        }
+        extrema = [
+            {"time_s": 0.0, "label": "top"},
+            {"time_s": 1.0, "label": "bottom"},
+            {"time_s": 2.0, "label": "top"},
+            {"time_s": 2.5, "label": "bottom"},
+            {"time_s": 3.0, "label": "top"},
+            {"time_s": 3.5, "label": "bottom"},
+            {"time_s": 4.0, "label": "top"},
+            {"time_s": 5.0, "label": "bottom"},
+            {"time_s": 6.0, "label": "top"},
+            {"time_s": 7.0, "label": "top"},
+            {"time_s": 7.5, "label": "bottom"},
+            {"time_s": 8.0, "label": "top"},
+        ]
+        phases = [
+            {"label": "Phase 1", "start_s": 0.0, "end_s": 2.0},
+            {"label": "Phase 2", "start_s": 2.0, "end_s": 4.0},
+            {"label": "Phase 3", "start_s": 4.0, "end_s": 6.0},
+            {"label": "Phase 1", "start_s": 6.5, "end_s": 8.0},
+        ]
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "ranges.csv"
+            write_range_export_csv(
+                path, phases, extrema, baseline, self.metadata
+            )
+            with path.open(newline="", encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
+
+        summaries = [
+            row for row in rows if row["Record Type"] == "Phase Summary"
+        ]
+        phase3_detail = next(
+            row
+            for row in rows
+            if row["Phase"] == "Phase 3"
+            and row["Record Type"] == "Cycle Detail"
+        )
+        self.assertEqual(summaries[2]["Cycle End (s)"], "END (7.000)")
+        self.assertEqual(summaries[3]["Cycle Start (s)"], "START (7.000)")
+        self.assertEqual(phase3_detail["Cycle End (s)"], "6.000")
+
+    def test_selected_phase_timestamps_use_phase_one_time_origin(self):
+        baseline = {
+            "time_s": np.arange(5.0, 12.0),
+            "px": np.arange(7, dtype=float),
+            "mm": np.arange(7, dtype=float),
+        }
+        extrema = [
+            {"time_s": 5.0, "label": "top"},
+            {"time_s": 6.0, "label": "bottom"},
+            {"time_s": 7.0, "label": "top"},
+            {"time_s": 8.0, "label": "top"},
+            {"time_s": 9.0, "label": "bottom"},
+            {"time_s": 10.0, "label": "top"},
+            {"time_s": 11.0, "label": "bottom"},
+        ]
+        phases = [
+            {"label": "Phase 1", "start_s": 5.0, "end_s": 7.0},
+            {"label": "Phase 2", "start_s": 8.0, "end_s": 11.0},
+        ]
+        phase2 = ranges_for_phase(phases, "Phase 2")
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "ranges.csv"
+            write_range_export_csv(
+                path,
+                phase2,
+                extrema,
+                baseline,
+                self.metadata,
+                time_origin_ranges=phases,
+            )
+            with path.open(newline="", encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
+
+        self.assertEqual(rows[0]["Cycle Start (s)"], "START (3.000)")
+        self.assertEqual(rows[0]["Cycle End (s)"], "END (6.000)")
+        self.assertEqual(rows[1]["Cycle Start (s)"], "3.000")
+        self.assertEqual(rows[1]["Cycle End (s)"], "5.000")
 
     def test_all_phases_share_a_vibration_number_for_each_phase_sequence(self):
         ranges = [
