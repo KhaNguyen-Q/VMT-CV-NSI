@@ -130,18 +130,13 @@ Click **Export report table** to open the **Prepare comparison report** dialog:
 
 How reports are evaluated and saved:
 
-- **Range-export comparisons** do not require manual phase ranges in the comparison window (the CSV already carries phase labels) and do not include waveform overlay plots. Each comparison measurement is scored against the baseline mean and standard deviation using normalized deviation (`normalized_deviation`):
-  - `< warning_sd` → `NORMAL`
-  - `[warning_sd, review_sd)` → `WARNING`
-  - `[review_sd, failure_sd]` → `REVIEW`
-  - `> failure_sd` → `FAIL CANDIDATE`
-  - Missing reference statistics or zero reference SD with a non-matching observation → `INCONCLUSIVE`
-  - The selected reference band is displayed for context; deviation classifications indicate statistical distance and are not independently validated pass/fail tolerances.
+- **Range-export comparisons** do not require manual phase ranges in the comparison window (the CSV already carries phase labels) and do not include waveform overlay plots. Each value is scored against the baseline population of the same level (Phase-level, Device-level, Device-variability) and marked inside or outside the selected acceptance range (`P05-P95`, `Mean ± 1 SD`, `Mean ± 2 SD`, ...). Each level is rolled up by its outside-range rate against the rate expected for that range (beta-binomial test: `p < 0.05` → `REVIEW`, `p < 0.001` → `FAIL CANDIDATE`), and the overall verdict is the worst level verdict (`NORMAL < REVIEW < INCONCLUSIVE < FAIL CANDIDATE`). Fewer than 5 baseline devices gives `INCONCLUSIVE`. Per-point `NORMAL`/`WARNING`/`REVIEW`/`FAIL CANDIDATE` severities (from the normalized deviation and the `warning_sd`/`review_sd`/`failure_sd` settings) are shown in the CSV; they do not decide the level verdict. Verdicts are statistical signals, not validated pass/fail tolerances. See `docs/Statanalysisdoc.md` for the full rules.
 - **Raw tracking comparisons** use the phase ranges defined in the comparison window along with waveform correlation and overlay plots. When baseline ranges were auto-detected, reports also include detection method, mode, selected/resolved profiles, parameters used, and detection confidence.
 - **Generated files** (saved next to the chosen `.docx`):
-  - `<name>.docx` — full internal report (for range exports: three output-level summary tables, overall summary, and paired baseline/comparison amplitude boxplots).
-  - `<name>_CLIENT.docx` — client-facing report (summary tables and conclusion, omitting internal QA notes).
-  - `<name>.csv` — detailed per-group measurements, reference bounds, normalized deviations, and severities (range-export comparisons).
+  - `<name>.docx` — full internal report. For range exports it is an engineering report: 1 Summary (verdict, reason, coverage line), 2 Test identification, 3 Results by analysis level (level table, outside-rate figure, outside-range count per phase), 4 Flagged points (largest deviations per level), 5 Coverage and inconclusive points, 6 Conclusion and limitations, and Appendix A explaining how the numbers are calculated.
+  - `<name>_CLIENT.docx` — client-facing report (verdict, reason, coverage, level table and conclusion only: no flagged points, figure or appendix).
+  - `<name>.csv` — one tidy, Excel-filterable row per scored value (range-export comparisons); filter `Inside range = no` for every flagged point.
+  - `<name>_run_info.csv` — run-level facts and per-level roll-up (range-export comparisons).
   - `<name>.json` — structured results, flattened `excel_table`, and Graph API-compatible `graph_payload.values` matrix.
 
 ---
