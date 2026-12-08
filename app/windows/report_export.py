@@ -15,6 +15,8 @@ Implementation:
     Range-export comparisons write a tidy CSV (RANGE_COMPARISON_COLUMNS, one
     scored value per row) plus <name>_run_info.csv with run-level metadata,
     thresholds, reference CSVs and the deviation summary (also JSON run_info).
+    Range-export Word reports (engineering report + client summary) are laid
+    out by windows.range_report_docx; save_reports stays the tracking layout.
 Math:
     Phase 1: REVIEW if |n_obs - n_exp| >= 2 else PASS
     Phase 2: FAIL if |dn| >= 20 ; REVIEW if |dn|/mean >= 20% ; else PASS
@@ -47,6 +49,7 @@ from PyQt5.QtWidgets import QDialog, QFileDialog, QMessageBox, QPushButton
 
 from windows.NSIReportformat import format_value, save_report_json, save_reports
 from windows.range_csv_export import tagged_cycle_count
+from windows.range_report_docx import save_range_reports
 from windows.report_metadata_dialog import ReportMetadataDialog
 try:
     from analysis.comparator import (
@@ -972,7 +975,7 @@ def _range_export_report_data(window, selection):
                 )
             )
 
-        plot = _range_export_boxplot_figure(comparison_rows)
+        plot = None  # the engineering report has no box-plot pages
         notes = [
             "Detailed phase, device, vibration, record-type, and measurement "
             "results are included in the companion CSV."
@@ -1524,19 +1527,17 @@ def _save_range_export_report(window, path, report_metadata, selection):
         "signals, not final pass/fail determinations."
     )
     try:
-        save_reports(
+        save_range_reports(
             path,
             client_path,
             baseline_name,
             compare_name,
-            None,
-            assessment,
-            assessment_reasons,
-            client_description,
-            report_sections,
             report_metadata,
-            range_comparison=True,
-            range_summary=True,
+            assessment,
+            output_summaries,
+            csv_rows,
+            coverage=coverage,
+            run_info=run_info,
         )
         save_report_json(
             json_path,

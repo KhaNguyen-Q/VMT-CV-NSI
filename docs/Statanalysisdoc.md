@@ -413,6 +413,35 @@ written once to `<report>_run_info.csv` and to `run_info` in the report JSON.
 The level lines also appear in the report's summary. These are statistical
 signals, not final device pass/fail results.
 
+### Word report layout (range-export comparisons)
+
+`app/windows/range_report_docx.py` writes the two Word files from the scored
+rows, the level roll-ups and the tidy CSV rows; it does not score anything.
+The internal report (`<name>.docx`) is laid out as an engineering report:
+
+1. Summary: overall verdict, the reason (the level or levels at the verdict,
+   with their outside counts, rates and p-values, or the `INCONCLUSIVE`
+   reasons), and a coverage line (values scored, `INCONCLUSIVE` count,
+   baseline size and membership of the comparison device);
+2. Test identification: baseline, comparison file, device, treatment profile,
+   FPS, acceptance range, report date, point severity bands, paths;
+3. Results by analysis level: Table 1 (population, reference n, scored,
+   outside, observed and expected rate, p-value, verdict), a compact
+   observed-vs-expected figure, and Table 2 (outside/scored per phase);
+4. Flagged points: per level, the outside-range values with the largest
+   deviation (at most `MAX_FLAGGED_POINTS_PER_LEVEL`, 15; the CSV holds all);
+5. Coverage and inconclusive points: `INCONCLUSIVE` counts grouped by reason;
+6. Conclusion and limitations;
+- Appendix A: how the reported numbers are calculated (levels and reference
+  populations, reference statistics, acceptance ranges, deviation and point
+  severity, level roll-up, overall verdict). Its constants are imported from
+  `analysis.comparator`.
+
+The client report (`<name>_CLIENT.docx`) is a summary only: verdict, reason,
+coverage, level table and the limitations; no flagged points, figure or
+appendix. The JSON `excel_table`, the CSV columns and the scoring are not
+affected by the layout. Raw tracking reports still use `NSIReportformat`.
+
 ## Runner entry points and output
 
 ### `run_all_analyses(master_df, output_dir, file_report=None)`
