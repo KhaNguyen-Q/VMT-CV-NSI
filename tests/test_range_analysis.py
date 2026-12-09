@@ -866,6 +866,11 @@ class RangeAnalysisTests(unittest.TestCase):
             "Cycle Start (s)",
             profile_config["enabled_measurements"]["phase_population"],
         )
+        self.assertTrue(
+            profile_config["enabled_phase_measurements"]["phase_population"][
+                "Phase 1"
+            ]["Amplitude (mm)"]
+        )
         expected_plot_folders = {
             PHASE_ANALYSIS: "phase_analysis",
             DEVICE_ANALYSIS: "device_level_analysis",

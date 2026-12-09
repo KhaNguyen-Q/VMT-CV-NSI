@@ -33,6 +33,7 @@ RANGE_FILES = {
 
 _REQUIRED_COLUMNS = {
     "Treatment profile",
+    "Phase",
     "Measurement",
     "range_p05_lower",
     "range_p95_upper",
@@ -87,6 +88,7 @@ def generate_comparator_config(output_dir, ranges_dir=None):
     """Create one editable comparator configuration grouped by profile."""
     ranges_dir = ranges_dir or output_dir
     measurements_by_analysis = {}
+    phase_measurements_by_analysis = {}
     profiles = set()
 
     for analysis, filename in RANGE_FILES.items():
@@ -102,17 +104,25 @@ def generate_comparator_config(output_dir, ranges_dir=None):
                 )
 
             measurements_by_profile = {}
+            phase_measurements_by_profile = {}
             for row in reader:
                 profile = (row.get("Treatment profile") or "").strip()
+                phase = (row.get("Phase") or "").strip()
                 measurement = (row.get("Measurement") or "").strip()
-                if not profile or not measurement:
+                if not profile or not phase or not measurement:
                     raise ValueError(
                         f"{filename} contains a row without a treatment profile "
-                        "or measurement."
+                        "phase, or measurement."
                     )
                 profiles.add(profile)
                 measurements_by_profile.setdefault(profile, set()).add(measurement)
+                phase_measurements_by_profile.setdefault(profile, {}).setdefault(
+                    phase, set()
+                ).add(measurement)
             measurements_by_analysis[analysis] = measurements_by_profile
+            phase_measurements_by_analysis[analysis] = (
+                phase_measurements_by_profile
+            )
 
     if not profiles:
         raise ValueError("No treatment profiles were found in the range CSV files.")
@@ -121,12 +131,24 @@ def generate_comparator_config(output_dir, ranges_dir=None):
     for profile in sorted(profiles):
         enabled_analyses = {}
         enabled_measurements = {}
+        enabled_phase_measurements = {}
         for analysis in RANGE_FILES:
             measurements = sorted(
                 measurements_by_analysis[analysis].get(profile, set())
             )
             enabled_analyses[analysis] = bool(measurements)
             enabled_measurements[analysis] = measurements
+            enabled_phase_measurements[analysis] = {
+                phase: {
+                    measurement: True
+                    for measurement in sorted(phase_measurements)
+                }
+                for phase, phase_measurements in sorted(
+                    phase_measurements_by_analysis[analysis]
+                    .get(profile, {})
+                    .items()
+                )
+            }
 
         treatment_profiles[profile] = {
             "baseline_ranges": {
@@ -137,6 +159,7 @@ def generate_comparator_config(output_dir, ranges_dir=None):
             },
             "enabled_analyses": enabled_analyses,
             "enabled_measurements": enabled_measurements,
+            "enabled_phase_measurements": enabled_phase_measurements,
             "range_selection_method": "p5_p95",
         }
 

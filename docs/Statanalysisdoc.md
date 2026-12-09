@@ -328,7 +328,7 @@ the plot helpers do not decide what an analysis group means.
 - `device_level_ranges.csv`
 - `device_variability_ranges.csv`
 
-For each file it checks for `Treatment profile`, `Measurement`,
+For each file it checks for `Treatment profile`, `Phase`, `Measurement`,
 `range_p05_lower`, and `range_p95_upper`. It collects the profiles and
 measurements present, then writes `comparator_config.json` in `output_dir`.
 
@@ -336,8 +336,14 @@ The JSON has schema version 1, shared `comparison_settings`, and one entry per
 treatment profile. The settings select normalized-deviation scoring and set
 the configurable warning, review, and fail-candidate SD thresholds. Each
 profile contains relative paths to the three range files, enabled-analysis
-flags, available measurements per analysis, and a default
-`range_selection_method` of `p5_p95`.
+flags, available measurements per analysis, phase-specific
+`enabled_phase_measurements` flags, and a default `range_selection_method` of
+`p5_p95`. Phase/measurement flags default to `true`; setting one to `false`
+excludes that pair from decision and comparison results without changing the
+recorded data. Missing flags in older configs remain enabled.
+
+The range-export comparison CSV includes the selected bounds in `Range low`
+and `Range high`, along with the `Range method` used to choose those bounds.
 
 ### Range-export comparison scoring
 

@@ -257,6 +257,76 @@ class ComparisonOutputTests(unittest.TestCase):
             ["Analysis level", "Treatment profile", "Device number"],
         )
 
+    def test_comparison_csv_identifies_the_selected_range_bounds(self):
+        self.assertIn("Range method", self.csv_header)
+        amplitude_row = next(
+            row
+            for row in self.csv_rows
+            if row["Analysis level"] == "Phase-level"
+            and row["Phase"] == "Phase 1"
+            and row["Measurement"] == "Amplitude (mm)"
+        )
+        scored_row = next(
+            row
+            for row in self.scored
+            if row["level"] == "Phase-level"
+            and row["phase"] == "Phase 1"
+            and row["comparison_measurement"] == "Amplitude (mm)"
+        )
+        self.assertEqual(amplitude_row["Range method"], "2sd")
+        self.assertAlmostEqual(
+            float(amplitude_row["Range low"]), scored_row["lower"], places=5
+        )
+        self.assertAlmostEqual(
+            float(amplitude_row["Range high"]), scored_row["upper"], places=5
+        )
+
+    def test_phase_measurement_inclusion_flags_filter_comparison_rows(self):
+        config_path = Path(self.config_path)
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        profile = config["treatment_profiles"][PROFILE]
+        profile["enabled_phase_measurements"]["phase_population"]["Phase 1"][
+            "Amplitude (mm)"
+        ] = False
+        profile["enabled_phase_measurements"]["device_level"]["Phase 1"][
+            "Amplitude (mm)"
+        ] = False
+        profile["enabled_phase_measurements"]["device_variability"]["Phase 1"][
+            "Amplitude (mm) - SD"
+        ] = False
+        excluded_config = config_path.with_name("comparison-excluded-config.json")
+        excluded_config.write_text(json.dumps(config), encoding="utf-8")
+        try:
+            sections = compare_range_export(
+                excluded_config, PROFILE, self.comparison, "2sd"
+            )
+        finally:
+            excluded_config.unlink()
+
+        excluded_measurements = {
+            "Phase-level": "Amplitude (mm)",
+            "Device-level": "Amplitude (mm)",
+            "Device-variability": "Amplitude (mm) - SD",
+        }
+        for label, measurement in excluded_measurements.items():
+            rows = next(rows for section, rows in sections if section == label)
+            self.assertFalse(
+                [
+                    row
+                    for row in rows
+                    if row["phase"] == "Phase 1"
+                    and row["comparison_measurement"] == measurement
+                ]
+            )
+            self.assertTrue(
+                [
+                    row
+                    for row in rows
+                    if row["phase"] == "Phase 2"
+                    and row["comparison_measurement"] == measurement
+                ]
+            )
+
     def test_device_number_is_on_every_row_and_in_run_info(self):
         self.assertTrue(self.csv_rows)
         self.assertEqual({row["Device number"] for row in self.csv_rows}, {"D1"})

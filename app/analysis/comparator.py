@@ -547,6 +547,31 @@ def _sample_statistics(row, population_ddof=1):
     return statistics
 
 
+def _phase_measurement_enabled(profile, analysis, phase, measurement):
+    """Return whether a phase/measurement pair participates in comparison."""
+    inclusions = profile.get("enabled_phase_measurements")
+    if not isinstance(inclusions, dict):
+        return True
+    by_analysis = inclusions.get(analysis)
+    if not isinstance(by_analysis, dict):
+        return True
+    phase_name = str(phase).strip().casefold()
+    phase_settings = next(
+        (
+            settings
+            for name, settings in by_analysis.items()
+            if str(name).strip().casefold() == phase_name
+        ),
+        None,
+    )
+    if not isinstance(phase_settings, dict):
+        return True
+    enabled = phase_settings.get(measurement, True)
+    return enabled is not False and not (
+        isinstance(enabled, str) and enabled.strip().casefold() == "false"
+    )
+
+
 def _score_point(observed, statistics, method, settings, minimum_n, unit_label):
     """Score one observed value against one reference population."""
     result = {
@@ -684,6 +709,10 @@ def _score_comparison(tables, comparison, method):
         ):
             for record in records.to_dict("records"):
                 for measurement in measurements:
+                    if not _phase_measurement_enabled(
+                        profile, "phase_population", record["Phase"], measurement
+                    ):
+                        continue
                     observed = _number(record.get(measurement))
                     if observed is None:
                         continue
@@ -727,6 +756,10 @@ def _score_comparison(tables, comparison, method):
             ["Device number", "Phase"], sort=False
         ):
             for measurement in NUMERIC_COLUMNS:
+                if not _phase_measurement_enabled(
+                    profile, "device_level", phase, measurement
+                ):
+                    continue
                 values = pd.to_numeric(group[measurement], errors="coerce").dropna()
                 if values.empty:
                     continue
@@ -767,6 +800,10 @@ def _score_comparison(tables, comparison, method):
                     continue
                 for statistic, label in DEVICE_VARIABILITY_STATISTICS:
                     name = f"{measurement} - {label}"
+                    if not _phase_measurement_enabled(
+                        profile, "device_variability", phase, name
+                    ):
+                        continue
                     reference = tables.get(
                         "device_variability", "Phase Summary", phase, _ALL, name
                     )
