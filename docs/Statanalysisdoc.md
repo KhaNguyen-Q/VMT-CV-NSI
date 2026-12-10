@@ -268,6 +268,38 @@ group and each requested measurement. Both use `_statistics()`:
 when needed, omits the DataFrame index, and represents missing values as
 blank cells.
 
+### What `n` counts in each output file
+
+The `n` column is written by `statistics.py` as the number of valid values
+that went into that row's mean/SD/percentiles. It carries no unit label, and
+the thing being counted changes with the output file and the `Record Type`.
+Read `n` together with the table below. The Ranges CSVs copy `n` from the
+matching statistics row, so the same rules apply to them.
+
+| Output file | `Record Type` | What one value is (observation unit) | What `n` counts |
+|---|---|---|---|
+| `phase_population_statistics.csv` / `phase_population_ranges.csv` | `Phase Summary` | One vibration's phase-summary row from one device | Device × vibration summary rows in the profile/phase group. `All Vibrations` rows count every vibration of every device (12 devices × 5 vibrations = 60); a single-vibration row counts devices only (up to 12). |
+| `phase_population_statistics.csv` / `phase_population_ranges.csv` | `Cycle Detail` | One cycle | Cycles pooled across all devices (and, for `All Vibrations`, all vibrations) in the profile/phase group, for example 611 for Phase 1. Devices with more cycles contribute more values. |
+| `device_level_statistics.csv` / `device_level_ranges.csv` | `Phase Summary` | One vibration's phase-summary row | Vibrations of **one device** in that phase (for example 5 for `All Vibrations`; 0 or 1 for a single vibration, 0 meaning that device has no such row). |
+| `device_level_statistics.csv` / `device_level_ranges.csv` | `Cycle Detail` | One cycle | Cycles of **one device** in that phase (for example 51), pooled across its vibrations for `All Vibrations`. |
+| `device_variability_statistics.csv` / `device_variability_ranges.csv` | `Phase Summary` and `Cycle Detail` | One device. Each device contributes its mean for the `Measurement` row, and one value of each within-device statistic for the `- SD`, `- Variance`, `- IQR`, `- CV%` and `- Range` rows. | **Devices** (for example 12). It never counts events or cycles. A device is left out of a `- SD`/`- Variance`/`- CV%` row when its own SD is undefined (a single value), so those rows can have a smaller `n` than the mean row. For single-vibration `Phase Summary` groups each device has one value, so the `- SD` rows have `n = 0`. |
+| `*_fps_comparisons.csv` | both | The same observation unit as the matching statistics file above | `n A` and `n B` count that file's observations in the `<=200 FPS` and `>200 FPS` groups. `Phase Analysis` compares individual events or cycles; `Device-Level` and `Device-Variability` compare per-device means or statistics. |
+
+When FPS metadata is present, every count above is also split by `FPS Group`,
+so `n` for an `FPS Group` row is a subset of the `All FPS` row's `n`.
+
+Two consequences matter when reading the files:
+
+- `n` from different rows or files is not comparable. A phase-population
+  `Cycle Detail` row with `n = 611` is 611 cycles from, for example, 12
+  devices, while the `Phase Summary` row for the same phase and measurement
+  has `n = 60`.
+- `Cycle Detail` rows in the phase-population files pool cycles, so a device
+  that recorded more cycles has more weight in the mean and SD. The
+  device-level files do not have this effect because each row is one device.
+  Device-variability treats each device as one value regardless of how many
+  cycles it contributed.
+
 ### Derived reference boundaries
 
 `generate_ranges()` copies each statistics row and adds the following
