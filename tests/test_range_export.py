@@ -130,7 +130,7 @@ class RangeExportTests(unittest.TestCase):
             self.assertEqual(row["Low Peak (mm)"], "-2.000")
             self.assertEqual(row["Peak-to-Peak (mm)"], "4.000")
 
-    def test_phase_one_timestamps_start_at_first_cycle_peak(self):
+    def test_phase_one_timestamps_start_at_first_exported_cycle(self):
         phase = [{"label": "Phase 1", "start_s": 0.5, "end_s": 4.0}]
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -142,9 +142,11 @@ class RangeExportTests(unittest.TestCase):
                 rows = list(csv.DictReader(handle))
 
         self.assertEqual(rows[0]["Cycle Start (s)"], "START (0.000)")
-        self.assertEqual(rows[0]["Cycle End (s)"], "END (2.000)")
+        self.assertEqual(rows[0]["Cycle End (s)"], "END (3.000)")
         self.assertEqual(rows[1]["Cycle Start (s)"], "0.000")
-        self.assertEqual(rows[1]["Cycle End (s)"], "2.000")
+        self.assertEqual(rows[1]["Cycle End (s)"], "1.000")
+        self.assertEqual(rows[2]["Cycle Start (s)"], "1.000")
+        self.assertEqual(rows[2]["Cycle End (s)"], "3.000")
 
     def test_phase_three_summary_extends_to_next_phase_one_start(self):
         baseline = {
@@ -313,6 +315,38 @@ class RangeExportTests(unittest.TestCase):
         self.assertEqual(cycle_rows[-1]["Cycle End (s)"], "6.000")
         self.assertEqual(cycle_rows[-1]["Cycle Period (s)"], "")
         self.assertEqual(cycle_rows[-1]["Frequency (Hz)"], "")
+
+    def test_exports_a_leading_partial_when_the_phase_starts_on_a_bottom(self):
+        extrema = [
+            {"time_s": 0.0, "label": "bottom"},
+            {"time_s": 1.0, "label": "top"},
+            {"time_s": 2.0, "label": "bottom"},
+            {"time_s": 3.0, "label": "top"},
+            {"time_s": 4.0, "label": "bottom"},
+            {"time_s": 5.0, "label": "top"},
+        ]
+        phase = [{"label": "Phase 1", "start_s": 0.0, "end_s": 5.0}]
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "ranges.csv"
+            cycle_count = write_range_export_csv(
+                path, phase, extrema, self.baseline, self.metadata
+            )
+            with path.open(newline="", encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
+
+        cycle_rows = [row for row in rows if row["Record Type"] == "Cycle Detail"]
+        self.assertEqual(tagged_cycle_count(extrema, 0.0, 5.0), 3)
+        self.assertEqual(cycle_count, 3)
+        self.assertEqual(rows[0]["Cycle Count"], "3")
+        self.assertEqual(len(cycle_rows), 3)
+        self.assertEqual(cycle_rows[0]["Cycle Start (s)"], "0.000")
+        self.assertEqual(cycle_rows[0]["Cycle End (s)"], "1.000")
+        self.assertEqual(cycle_rows[0]["Cycle Period (s)"], "")
+        self.assertEqual(cycle_rows[0]["Frequency (Hz)"], "")
+        self.assertEqual(
+            [row["Partial cycle"] for row in cycle_rows], ["Yes", "No", "No"]
+        )
 
     def test_flags_only_the_trailing_partial_cycle(self):
         extrema = [

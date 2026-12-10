@@ -129,6 +129,20 @@ except ModuleNotFoundError:
 _project_root = get_project_root(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _clip_phase_range(phase, bounds):
+    clipped = dict(phase)
+    if bounds is None:
+        return clipped
+
+    start_bound, end_bound = sorted(float(value) for value in bounds)
+    clipped["start_s"] = max(float(phase["start_s"]), start_bound)
+    clipped["end_s"] = min(float(phase["end_s"]), end_bound)
+    if clipped["end_s"] <= clipped["start_s"]:
+        return None
+    clipped["_auto_detect_bounds"] = (start_bound, end_bound)
+    return clipped
+
+
 def _read_tracking_csv(path):
     """Read a tracking CSV or peak-to-peak extrema CSV for comparison."""
     with open(path, newline="", encoding="utf-8") as handle:
@@ -900,9 +914,10 @@ class CompareWindow(QWidget):
         self.limit_auto_detect_check.setEnabled(False)
         self.limit_auto_detect_check.setToolTip(
             "When enabled, Auto Detect uses only baseline samples and tagged "
-            "extrema between the blue region edges. The displayed baseline "
-            "trace is clipped to those bounds; include all vibrations you "
-            "want detected."
+            "extrema between the blue region edges. Auto-detected ranges are "
+            "also clipped to those bounds when exported. The displayed "
+            "baseline trace is clipped too; include all vibrations you want "
+            "detected."
         )
         self.limit_auto_detect_check.toggled.connect(
             self._on_detection_filter_toggled
@@ -1112,6 +1127,7 @@ class CompareWindow(QWidget):
             if profile.name == self.treatment_profile_combo.currentText()
         )
         try:
+            detection_bounds = None
             times = self._baseline["time_s"]
             positions = self._baseline["px"]
             extrema = (
@@ -1120,7 +1136,8 @@ class CompareWindow(QWidget):
                 else None
             )
             if self.limit_auto_detect_check.isChecked():
-                start_s, end_s = self._active_detection_bounds()
+                detection_bounds = self._active_detection_bounds()
+                start_s, end_s = detection_bounds
                 times, positions = filter_signal_by_time(
                     times, positions, start_s, end_s
                 )
@@ -1152,7 +1169,22 @@ class CompareWindow(QWidget):
             )
             return
 
-        self._phase_ranges = result.phase_ranges
+        bounded_ranges = [
+            phase
+            for phase in (
+                _clip_phase_range(item, detection_bounds)
+                for item in result.phase_ranges
+            )
+            if phase is not None
+        ]
+        if not bounded_ranges:
+            QMessageBox.information(
+                self,
+                "Auto Detect Phases",
+                "No detected phase ranges overlap the blue filter bounds.",
+            )
+            return
+        self._phase_ranges = bounded_ranges
         self._detection_metadata = result.profile_metadata
         self._refresh_phase_table()
         self._align_and_redraw(estimate_offset=False)
@@ -1482,7 +1514,29 @@ class CompareWindow(QWidget):
         )
         if not accepted:
             return
-        ranges = ranges_for_phase(self._phase_ranges, selected_phase)
+        ranges = [
+            phase
+            for phase in (
+                _clip_phase_range(item, item.get("_auto_detect_bounds"))
+                for item in ranges_for_phase(self._phase_ranges, selected_phase)
+            )
+            if phase is not None
+        ]
+        origin_ranges = [
+            phase
+            for phase in (
+                _clip_phase_range(item, item.get("_auto_detect_bounds"))
+                for item in self._phase_ranges
+            )
+            if phase is not None
+        ]
+        if not ranges:
+            QMessageBox.warning(
+                self,
+                "Export ranges",
+                "No selected phase ranges overlap the Auto Detect filter bounds.",
+            )
+            return
 
         start_dir = self._csv_start_dir()
         default_name = (
@@ -1512,7 +1566,7 @@ class CompareWindow(QWidget):
                 self._baseline_extrema["rows"],
                 self._baseline,
                 metadata_dialog.metadata(),
-                time_origin_ranges=self._phase_ranges,
+                time_origin_ranges=origin_ranges,
             )
         except (OSError, ValueError, csv.Error) as exc:
             QMessageBox.warning(

@@ -7,9 +7,10 @@ Behaviour:
     cycle (Phase Summary + Cycle Detail rows).
 Implementation:
     RANGE_EXPORT_COLUMNS (21 columns, trailing "Partial cycle");
-    _PX_TO_MM = 0.1 fallback when the series has no finite mm; _range_cycle_records: consecutive tops with a
-    bottom between, positions via np.interp on the baseline series; trailing
-    partial cycle (blank period/frequency) up to tagged_cycle_count;
+    _PX_TO_MM = 0.1 fallback when the series has no finite mm;
+    _range_cycle_records uses consecutive tops with a bottom between and may
+    add leading or trailing partial cycles (blank period/frequency) up to the
+    tagged cycle count;
     _vibration_numbers groups Phase 1->2->3; exported timestamps are relative
     to the first Phase 1 cycle; Phase 3 summaries include quiet gaps before
     the next Phase 1; cycle-detail times remain measured cycle bounds.
@@ -23,7 +24,8 @@ References:
     - Harmonic oscillator: https://en.wikipedia.org/wiki/Harmonic_oscillator
 Notes:
     Here "Amplitude" is half peak-to-peak; in automation/ "amplitude" means
-    peak-to-peak. n tops give n-1 full periods (11 tagged -> 10 complete).
+    peak-to-peak. n consecutive tops give n-1 full periods; an unmatched
+    endpoint segment may be added as a partial cycle to match the tagged count.
 See: docs/SONIK QA Vision tool -codebase.md §4, 10
 """
 
@@ -233,6 +235,47 @@ def _range_cycle_records(extrema, start_s, end_s, baseline, phase_mean_mm):
             }
         )
         cycle_starts.add(start["time_s"])
+
+    if (
+        len(cycles) < expected_count
+        and tops
+        and bottoms
+        and bottoms[0]["time_s"] < tops[0]["time_s"]
+    ):
+        leading_bottoms = [
+            row for row in bottoms if row["time_s"] < tops[0]["time_s"]
+        ]
+        high_peak = _phase_relative_position_mm(
+            baseline, tops[0]["time_s"], phase_mean_mm
+        )
+        low_candidates = []
+        for row in leading_bottoms:
+            position = _phase_relative_position_mm(
+                baseline, row["time_s"], phase_mean_mm
+            )
+            if position is not None:
+                low_candidates.append(position)
+        low_peak = min(low_candidates) if low_candidates else None
+        peak_to_peak = (
+            high_peak - low_peak
+            if high_peak is not None and low_peak is not None
+            else None
+        )
+        cycles.insert(
+            0,
+            {
+                "start_s": leading_bottoms[0]["time_s"],
+                "end_s": tops[0]["time_s"],
+                "duration_s": tops[0]["time_s"] - leading_bottoms[0]["time_s"],
+                "high_peak_mm": high_peak,
+                "low_peak_mm": low_peak,
+                "peak_to_peak_mm": peak_to_peak,
+                "amplitude_mm": peak_to_peak / 2 if peak_to_peak is not None else None,
+                "period_s": None,
+                "frequency_hz": None,
+                "partial": True,
+            },
+        )
     return cycles
 
 

@@ -84,8 +84,9 @@ Cycle-detail summaries can also include `Cycle Start (s)` and `Cycle End (s)`.
 These are added to the measurements used for cycle-detail analysis by
 `CYCLE_DETAIL_NUMERIC_COLUMNS`.
 The exporter's last column, `Partial cycle`, is `Yes` or `No` on `Cycle Detail`
-rows and blank on `Phase Summary` rows. `Yes` marks a trailing cycle that has a
-start and a duration but no closing top, so its `Cycle Period (s)` and
+rows and blank on `Phase Summary` rows. `Yes` marks a leading or trailing
+endpoint segment included to match the tagged-extrema cycle count. It has a
+duration but no complete top-to-top period, so its `Cycle Period (s)` and
 `Frequency (Hz)` are blank. The flag is informational: the analysis keeps
 partial cycles in every statistic. The loader does not require the column, so
 files exported before it existed load with the value blank.

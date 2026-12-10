@@ -624,17 +624,14 @@ class RangeAnalysisTests(unittest.TestCase):
             )
         )
 
-    def test_loader_reads_old_and_new_files_and_flag_does_not_change_statistics(self):
-        def rows_for(flagged):
-            rows = []
-            for device in ("D1", "D2"):
-                summary = self._summary(device, 1, 2)
-                rows.append(summary)
-                for number, partial in ((1, "No"), (2, "No"), (3, "Yes")):
-                    row = {
     def test_cycle_detail_statistics_exclude_repeated_cycle_count(self):
         rows = []
-        for device, fps in (("D1", "100"), ("D2", "300"), ("D3", "100"), ("D4", "300")):
+        for device, fps in (
+            ("D1", "100"),
+            ("D2", "300"),
+            ("D3", "100"),
+            ("D4", "300"),
+        ):
             summary = {**self._summary(device, 1, 2), "FPS": fps}
             rows.append(summary)
             for number in (1, 2, 3):
@@ -645,52 +642,6 @@ class RangeAnalysisTests(unittest.TestCase):
                         "Cycle #": str(number),
                         "Cycle Start (s)": f"{number - 1:.3f}",
                         "Cycle End (s)": f"{number:.3f}",
-                        "Duration (s)": "0.500" if partial == "No" else "0.200",
-                    }
-                    if flagged:
-                        row["Partial cycle"] = partial
-                    rows.append(row)
-            return rows
-
-        old_columns = None
-        with tempfile.TemporaryDirectory() as temp_dir:
-            old_path = Path(temp_dir) / "old.csv"
-            new_path = Path(temp_dir) / "new.csv"
-            self._write_csv(old_path, rows_for(False))
-            # write the new-format file with the real exporter header
-            with new_path.open("w", newline="", encoding="utf-8") as handle:
-                writer = csv.DictWriter(handle, fieldnames=RANGE_EXPORT_COLUMNS)
-                writer.writeheader()
-                writer.writerows(rows_for(True))
-            with old_path.open(newline="", encoding="utf-8") as handle:
-                old_columns = csv.DictReader(handle).fieldnames
-            old_master, old_report = load_range_csvs([old_path])
-            new_master, new_report = load_range_csvs([new_path])
-            outputs = {}
-            for name, master in (("old", old_master), ("new", new_master)):
-                folder = Path(temp_dir) / name
-                run_all_analyses(master, folder)
-                outputs[name] = {
-                    table: (folder / "Statisticsoutput" / table).read_text(
-                        encoding="utf-8"
-                    )
-                    for table in (
-                        "phase_population_statistics.csv",
-                        "device_level_statistics.csv",
-                        "device_variability_statistics.csv",
-                    )
-                }
-
-        self.assertNotIn("Partial cycle", old_columns)
-        self.assertEqual(old_report.iloc[0]["Status"], "Loaded")
-        self.assertEqual(new_report.iloc[0]["Status"], "Loaded")
-        old_cycles = old_master[old_master["Record Type"] == "Cycle Detail"]
-        new_cycles = new_master[new_master["Record Type"] == "Cycle Detail"]
-        self.assertEqual(set(old_cycles["Partial cycle"]), {""})
-        self.assertEqual(
-            list(new_cycles["Partial cycle"]), ["No", "No", "Yes"] * 2
-        )
-        self.assertEqual(outputs["old"], outputs["new"])
                         # the exporter repeats the phase total on each cycle
                         "Cycle Count": "3",
                     }
@@ -762,9 +713,73 @@ class RangeAnalysisTests(unittest.TestCase):
             self.assertEqual(phase_cycle_count["mean"], "4.0")
             exported = read("Input_files", "master_dataset.csv")
             self.assertEqual(
-                {row["Cycle Count"] for row in exported if row["Record Type"] == "Cycle Detail"},
+                {
+                    row["Cycle Count"]
+                    for row in exported
+                    if row["Record Type"] == "Cycle Detail"
+                },
                 {"3"},
             )
+
+    def test_loader_reads_old_and_new_files_and_flag_does_not_change_statistics(self):
+        def rows_for(flagged):
+            rows = []
+            for device in ("D1", "D2"):
+                summary = self._summary(device, 1, 2)
+                rows.append(summary)
+                for number, partial in ((1, "No"), (2, "No"), (3, "Yes")):
+                    row = {
+                        **summary,
+                        "Record Type": "Cycle Detail",
+                        "Cycle #": str(number),
+                        "Cycle Start (s)": f"{number - 1:.3f}",
+                        "Cycle End (s)": f"{number:.3f}",
+                        "Duration (s)": "0.500" if partial == "No" else "0.200",
+                    }
+                    if flagged:
+                        row["Partial cycle"] = partial
+                    rows.append(row)
+            return rows
+
+        old_columns = None
+        with tempfile.TemporaryDirectory() as temp_dir:
+            old_path = Path(temp_dir) / "old.csv"
+            new_path = Path(temp_dir) / "new.csv"
+            self._write_csv(old_path, rows_for(False))
+            # write the new-format file with the real exporter header
+            with new_path.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=RANGE_EXPORT_COLUMNS)
+                writer.writeheader()
+                writer.writerows(rows_for(True))
+            with old_path.open(newline="", encoding="utf-8") as handle:
+                old_columns = csv.DictReader(handle).fieldnames
+            old_master, old_report = load_range_csvs([old_path])
+            new_master, new_report = load_range_csvs([new_path])
+            outputs = {}
+            for name, master in (("old", old_master), ("new", new_master)):
+                folder = Path(temp_dir) / name
+                run_all_analyses(master, folder)
+                outputs[name] = {
+                    table: (folder / "Statisticsoutput" / table).read_text(
+                        encoding="utf-8"
+                    )
+                    for table in (
+                        "phase_population_statistics.csv",
+                        "device_level_statistics.csv",
+                        "device_variability_statistics.csv",
+                    )
+                }
+
+        self.assertNotIn("Partial cycle", old_columns)
+        self.assertEqual(old_report.iloc[0]["Status"], "Loaded")
+        self.assertEqual(new_report.iloc[0]["Status"], "Loaded")
+        old_cycles = old_master[old_master["Record Type"] == "Cycle Detail"]
+        new_cycles = new_master[new_master["Record Type"] == "Cycle Detail"]
+        self.assertEqual(set(old_cycles["Partial cycle"]), {""})
+        self.assertEqual(
+            list(new_cycles["Partial cycle"]), ["No", "No", "Yes"] * 2
+        )
+        self.assertEqual(outputs["old"], outputs["new"])
 
     def test_cycle_timestamps_are_relative_to_first_phase_one_per_source_file(self):
         with tempfile.TemporaryDirectory() as temp_dir:

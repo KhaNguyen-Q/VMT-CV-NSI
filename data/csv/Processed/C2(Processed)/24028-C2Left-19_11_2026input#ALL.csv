@@ -1,0 +1,49 @@
+Vibration,Phase,Record Type,Cycle #,Cycle Start (s),Cycle End (s),Duration (s),High Peak (mm),Low Peak (mm),Peak-to-Peak (mm),Amplitude (mm),Cycle Period (s),Frequency (Hz),Cycle Count,Client name,Device number,Date,Camera,FPS,Treatment profile,Partial cycle
+Vibration 1,Phase 1,Phase Summary,Total cycles,START (0.000),END (0.660),0.660,0.263,-0.280,0.542,0.271,0.062,16.712,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",
+Vibration 1,Phase 1,Cycle Detail,1,0.000,0.037,0.037,0.293,-0.300,0.593,0.296,,,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",Yes
+Vibration 1,Phase 1,Cycle Detail,2,0.037,0.110,0.073,0.293,-0.278,0.571,0.286,0.073,13.645,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 1,Phase 1,Cycle Detail,3,0.110,0.165,0.055,0.248,-0.253,0.501,0.251,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 1,Phase 1,Cycle Detail,4,0.165,0.214,0.049,0.241,-0.276,0.517,0.259,0.049,20.468,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 1,Phase 1,Cycle Detail,5,0.214,0.275,0.061,0.253,-0.281,0.534,0.267,0.061,16.375,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 1,Phase 1,Cycle Detail,6,0.275,0.360,0.085,0.261,-0.274,0.535,0.268,0.085,11.696,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 1,Phase 1,Cycle Detail,7,0.360,0.409,0.049,0.252,-0.285,0.537,0.268,0.049,20.468,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 1,Phase 1,Cycle Detail,8,0.409,0.464,0.055,0.260,-0.270,0.531,0.265,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 1,Phase 1,Cycle Detail,9,0.464,0.519,0.055,0.247,-0.278,0.525,0.262,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 1,Phase 1,Cycle Detail,10,0.519,0.605,0.085,0.279,-0.303,0.583,0.291,0.085,11.696,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 1,Phase 1,Cycle Detail,11,0.605,0.660,0.055,0.261,-0.279,0.540,0.270,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 2,Phase 1,Phase Summary,Total cycles,START (2.217),END (2.870),0.653,0.264,-0.270,0.534,0.267,0.062,16.652,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",
+Vibration 2,Phase 1,Cycle Detail,1,2.217,2.247,0.031,0.294,-0.276,0.570,0.285,,,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",Yes
+Vibration 2,Phase 1,Cycle Detail,2,2.247,2.302,0.055,0.294,-0.256,0.550,0.275,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 2,Phase 1,Cycle Detail,3,2.302,2.382,0.079,0.257,-0.258,0.515,0.258,0.079,12.596,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 2,Phase 1,Cycle Detail,4,2.382,2.437,0.055,0.258,-0.270,0.528,0.264,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 2,Phase 1,Cycle Detail,5,2.437,2.486,0.049,0.266,-0.254,0.520,0.260,0.049,20.468,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 2,Phase 1,Cycle Detail,6,2.486,2.541,0.055,0.248,-0.286,0.534,0.267,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 2,Phase 1,Cycle Detail,7,2.541,2.626,0.085,0.260,-0.282,0.542,0.271,0.085,11.696,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 2,Phase 1,Cycle Detail,8,2.626,2.681,0.055,0.275,-0.260,0.535,0.267,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 2,Phase 1,Cycle Detail,9,2.681,2.736,0.055,0.240,-0.273,0.513,0.256,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 2,Phase 1,Cycle Detail,10,2.736,2.791,0.055,0.263,-0.283,0.545,0.273,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 2,Phase 1,Cycle Detail,11,2.791,2.870,0.079,0.254,-0.272,0.526,0.263,0.079,12.596,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 3,Phase 1,Phase Summary,Total cycles,START (4.373),END (5.069),0.696,0.238,-0.284,0.522,0.261,0.067,15.802,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",
+Vibration 3,Phase 1,Cycle Detail,1,4.373,4.483,0.110,0.025,-0.324,0.349,0.174,0.110,9.097,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 3,Phase 1,Cycle Detail,2,4.483,4.531,0.049,0.317,-0.292,0.610,0.305,0.049,20.468,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 3,Phase 1,Cycle Detail,3,4.531,4.593,0.061,0.268,-0.278,0.547,0.273,0.061,16.375,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 3,Phase 1,Cycle Detail,4,4.593,4.660,0.067,0.219,-0.256,0.475,0.237,0.067,14.886,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 3,Phase 1,Cycle Detail,5,4.660,4.733,0.073,0.247,-0.265,0.513,0.256,0.073,13.645,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 3,Phase 1,Cycle Detail,6,4.733,4.788,0.055,0.243,-0.301,0.544,0.272,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 3,Phase 1,Cycle Detail,7,4.788,4.843,0.055,0.263,-0.302,0.564,0.282,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 3,Phase 1,Cycle Detail,8,4.843,4.904,0.061,0.260,-0.258,0.518,0.259,0.061,16.375,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 3,Phase 1,Cycle Detail,9,4.904,4.983,0.079,0.229,-0.265,0.494,0.247,0.079,12.596,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 3,Phase 1,Cycle Detail,10,4.983,5.038,0.055,0.261,-0.293,0.554,0.277,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 3,Phase 1,Cycle Detail,11,5.038,5.069,0.031,0.283,-0.295,0.578,0.289,,,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",Yes
+Vibration 4,Phase 1,Phase Summary,Total cycles,START (6.559),END (7.304),0.739,0.220,-0.261,0.481,0.240,0.067,15.264,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",
+Vibration 4,Phase 1,Cycle Detail,1,6.559,6.651,0.092,0.018,-0.029,0.047,0.024,0.092,10.916,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 4,Phase 1,Cycle Detail,2,6.651,6.718,0.067,0.020,-0.325,0.345,0.173,0.067,14.886,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 4,Phase 1,Cycle Detail,3,6.718,6.791,0.073,0.307,-0.277,0.584,0.292,0.073,13.645,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 4,Phase 1,Cycle Detail,4,6.791,6.846,0.055,0.242,-0.249,0.492,0.246,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 4,Phase 1,Cycle Detail,5,6.846,6.901,0.055,0.256,-0.292,0.548,0.274,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 4,Phase 1,Cycle Detail,6,6.901,6.968,0.067,0.279,-0.286,0.566,0.283,0.067,14.886,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 4,Phase 1,Cycle Detail,7,6.968,7.041,0.073,0.255,-0.259,0.514,0.257,0.073,13.645,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 4,Phase 1,Cycle Detail,8,7.041,7.096,0.055,0.243,-0.293,0.536,0.268,0.055,18.194,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 4,Phase 1,Cycle Detail,9,7.096,7.157,0.061,0.273,-0.264,0.538,0.269,0.061,16.375,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 4,Phase 1,Cycle Detail,10,7.157,7.219,0.061,0.265,-0.293,0.558,0.279,0.061,16.375,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
+Vibration 4,Phase 1,Cycle Detail,11,7.219,7.298,0.079,0.264,-0.299,0.563,0.282,0.079,12.596,11,drtest,24028,10/12/2026,Iphone16e,164,"C2-(Left, Middle, Right)",No
