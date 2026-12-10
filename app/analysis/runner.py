@@ -119,7 +119,7 @@ def _analysis_rows(master_df):
         data.loc[~valid_fps, FPS_GROUP_COLUMN] = UNKNOWN_FPS
         data.loc[valid_fps & fps_values.le(200), FPS_GROUP_COLUMN] = FPS_LOW_GROUP
         data.loc[valid_fps & fps_values.gt(200), FPS_GROUP_COLUMN] = FPS_HIGH_GROUP
-    for column in CYCLE_DETAIL_NUMERIC_COLUMNS:
+    for column in dict.fromkeys((*NUMERIC_COLUMNS, *CYCLE_DETAIL_NUMERIC_COLUMNS)):
         if column not in data:
             data[column] = float("nan")
         data[column] = pd.to_numeric(data[column], errors="coerce")
