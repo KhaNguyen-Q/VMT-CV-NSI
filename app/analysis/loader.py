@@ -40,8 +40,12 @@ NUMERIC_COLUMNS = (
     "Frequency (Hz)",
     "Cycle Count",
 )
+# Cycle Detail rows repeat the phase's total "Cycle Count" on every row, so a
+# statistic over those rows is a cycle-weighted average of the same totals, not
+# a cycle count. Cycle Count is therefore analysed from Phase Summary rows only;
+# the column stays in the exported CSV.
 CYCLE_DETAIL_NUMERIC_COLUMNS = (
-    *NUMERIC_COLUMNS,
+    *(column for column in NUMERIC_COLUMNS if column != "Cycle Count"),
     "Cycle Start (s)",
     "Cycle End (s)",
 )

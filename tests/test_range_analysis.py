@@ -632,6 +632,14 @@ class RangeAnalysisTests(unittest.TestCase):
                 rows.append(summary)
                 for number, partial in ((1, "No"), (2, "No"), (3, "Yes")):
                     row = {
+    def test_cycle_detail_statistics_exclude_repeated_cycle_count(self):
+        rows = []
+        for device, fps in (("D1", "100"), ("D2", "300"), ("D3", "100"), ("D4", "300")):
+            summary = {**self._summary(device, 1, 2), "FPS": fps}
+            rows.append(summary)
+            for number in (1, 2, 3):
+                rows.append(
+                    {
                         **summary,
                         "Record Type": "Cycle Detail",
                         "Cycle #": str(number),
@@ -683,6 +691,80 @@ class RangeAnalysisTests(unittest.TestCase):
             list(new_cycles["Partial cycle"]), ["No", "No", "Yes"] * 2
         )
         self.assertEqual(outputs["old"], outputs["new"])
+                        # the exporter repeats the phase total on each cycle
+                        "Cycle Count": "3",
+                    }
+                )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "events.csv"
+            self._write_csv(path, rows)
+            master, _ = load_range_csvs([path])
+            output = Path(temp_dir) / "out"
+            run_all_analyses(master, output)
+
+            def read(folder, name):
+                with (output / folder / name).open(
+                    newline="", encoding="utf-8"
+                ) as handle:
+                    return list(csv.DictReader(handle))
+
+            outputs = {
+                ("Statisticsoutput", "phase_population_statistics.csv"),
+                ("Statisticsoutput", "device_level_statistics.csv"),
+                ("Statisticsoutput", "device_variability_statistics.csv"),
+                ("Rangesoutput", "phase_population_ranges.csv"),
+                ("Rangesoutput", "device_level_ranges.csv"),
+                ("Rangesoutput", "device_variability_ranges.csv"),
+                ("Statisticsoutput", "phase_fps_comparisons.csv"),
+                ("Statisticsoutput", "device_level_fps_comparisons.csv"),
+                ("Statisticsoutput", "device_variability_fps_comparisons.csv"),
+            }
+            for folder, name in sorted(outputs):
+                table = read(folder, name)
+                cycle_rows = [
+                    row for row in table if row["Record Type"] == "Cycle Detail"
+                ]
+                summary_rows = [
+                    row for row in table if row["Record Type"] == "Phase Summary"
+                ]
+                with self.subTest(file=name):
+                    self.assertTrue(cycle_rows)
+                    self.assertFalse(
+                        [
+                            row
+                            for row in cycle_rows
+                            if row["Measurement"].startswith("Cycle Count")
+                        ]
+                    )
+                    self.assertTrue(
+                        [
+                            row
+                            for row in cycle_rows
+                            if row["Measurement"] == "Duration (s)"
+                        ]
+                    )
+                    self.assertTrue(
+                        [
+                            row
+                            for row in summary_rows
+                            if row["Measurement"] == "Cycle Count"
+                        ]
+                    )
+
+            phase_cycle_count = next(
+                row
+                for row in read("Statisticsoutput", "phase_population_statistics.csv")
+                if row["Record Type"] == "Phase Summary"
+                and row["Vibration"] == "All Vibrations"
+                and row["FPS Group"] == "All FPS"
+                and row["Measurement"] == "Cycle Count"
+            )
+            self.assertEqual(phase_cycle_count["mean"], "4.0")
+            exported = read("Input_files", "master_dataset.csv")
+            self.assertEqual(
+                {row["Cycle Count"] for row in exported if row["Record Type"] == "Cycle Detail"},
+                {"3"},
+            )
 
     def test_cycle_timestamps_are_relative_to_first_phase_one_per_source_file(self):
         with tempfile.TemporaryDirectory() as temp_dir:
