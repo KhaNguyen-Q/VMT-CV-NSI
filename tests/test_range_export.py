@@ -9,6 +9,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
 from windows.range_csv_export import (
+    RANGE_EXPORT_COLUMNS,
     available_phases,
     ranges_for_phase,
     tagged_cycle_count,
@@ -312,6 +313,55 @@ class RangeExportTests(unittest.TestCase):
         self.assertEqual(cycle_rows[-1]["Cycle End (s)"], "6.000")
         self.assertEqual(cycle_rows[-1]["Cycle Period (s)"], "")
         self.assertEqual(cycle_rows[-1]["Frequency (Hz)"], "")
+
+    def test_flags_only_the_trailing_partial_cycle(self):
+        extrema = [
+            {"time_s": 0.0, "label": "top"},
+            {"time_s": 1.0, "label": "bottom"},
+            {"time_s": 2.0, "label": "top"},
+            {"time_s": 3.0, "label": "bottom"},
+            {"time_s": 4.0, "label": "top"},
+            {"time_s": 5.0, "label": "bottom"},
+        ]
+        phase = [{"label": "Phase 1", "start_s": 0.0, "end_s": 6.0}]
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "ranges.csv"
+            write_range_export_csv(
+                path, phase, extrema, self.baseline, self.metadata
+            )
+            with path.open(newline="", encoding="utf-8") as handle:
+                reader = csv.DictReader(handle)
+                header = reader.fieldnames
+                rows = list(reader)
+
+        summary, *cycle_rows = rows
+        self.assertEqual(summary["Partial cycle"], "")
+        self.assertEqual(
+            [row["Partial cycle"] for row in cycle_rows], ["No", "No", "Yes"]
+        )
+        # the flag is exactly the cycles with no period/frequency
+        self.assertEqual(
+            [row["Cycle Period (s)"] == "" for row in cycle_rows],
+            [row["Partial cycle"] == "Yes" for row in cycle_rows],
+        )
+        # existing columns keep their names and order; the flag is appended
+        self.assertEqual(header[-1], "Partial cycle")
+        self.assertEqual(header[:-1], list(RANGE_EXPORT_COLUMNS[:-1]))
+        self.assertEqual(len(header), 21)
+
+    def test_complete_cycles_are_all_flagged_no(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "ranges.csv"
+            write_range_export_csv(
+                path, self.ranges, self.extrema, self.baseline, self.metadata
+            )
+            with path.open(newline="", encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
+
+        self.assertEqual(
+            [row["Partial cycle"] for row in rows[1:]], ["No", "No"]
+        )
 
     def test_phase_selection_helpers_keep_labels_ordered_and_filter_ranges(self):
         ranges = [

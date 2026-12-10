@@ -80,6 +80,16 @@ load a file are:
   `Duration (s)`, `High Peak (mm)`, `Low Peak (mm)`, `Peak-to-Peak (mm)`,
   `Amplitude (mm)`, `Cycle Period (s)`, `Frequency (Hz)`, and `Cycle Count`
 
+Cycle-detail summaries can also include `Cycle Start (s)` and `Cycle End (s)`.
+These are added to the measurements used for cycle-detail analysis by
+`CYCLE_DETAIL_NUMERIC_COLUMNS`.
+The exporter's last column, `Partial cycle`, is `Yes` or `No` on `Cycle Detail`
+rows and blank on `Phase Summary` rows. `Yes` marks a trailing cycle that has a
+start and a duration but no closing top, so its `Cycle Period (s)` and
+`Frequency (Hz)` are blank. The flag is informational: the analysis keeps
+partial cycles in every statistic. The loader does not require the column, so
+files exported before it existed load with the value blank.
+
 Cycle-detail summaries use the same measurements except `Cycle Count`, and
 add `Cycle Start (s)` and `Cycle End (s)`; this set is
 `CYCLE_DETAIL_NUMERIC_COLUMNS`. The exporter repeats the phase's total
