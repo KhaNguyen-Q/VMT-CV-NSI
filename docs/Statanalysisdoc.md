@@ -80,9 +80,13 @@ load a file are:
   `Duration (s)`, `High Peak (mm)`, `Low Peak (mm)`, `Peak-to-Peak (mm)`,
   `Amplitude (mm)`, `Cycle Period (s)`, `Frequency (Hz)`, and `Cycle Count`
 
-Cycle-detail summaries can also include `Cycle Start (s)` and `Cycle End (s)`.
-These are added to the measurements used for cycle-detail analysis by
-`CYCLE_DETAIL_NUMERIC_COLUMNS`.
+Cycle-detail summaries use the same measurements except `Cycle Count`, and
+add `Cycle Start (s)` and `Cycle End (s)`; this set is
+`CYCLE_DETAIL_NUMERIC_COLUMNS`. The exporter repeats the phase's total
+`Cycle Count` on every `Cycle Detail` row, so a statistic over those rows
+would only be a cycle-weighted average of the same number. `Cycle Count` is
+therefore summarized from `Phase Summary` rows only. The column is still
+present in the exported CSVs and the master dataset.
 Before analysis, the runner subtracts the earliest Phase 1 cycle start from
 both timestamp columns for each source file, device, and treatment profile.
 Thus the first Phase 1 cycle starts at `0`, while timestamps in later phases
