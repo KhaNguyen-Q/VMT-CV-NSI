@@ -83,6 +83,13 @@ load a file are:
 Cycle-detail summaries can also include `Cycle Start (s)` and `Cycle End (s)`.
 These are added to the measurements used for cycle-detail analysis by
 `CYCLE_DETAIL_NUMERIC_COLUMNS`.
+The exporter's last column, `Partial cycle`, is `Yes` or `No` on `Cycle Detail`
+rows and blank on `Phase Summary` rows. `Yes` marks a trailing cycle that has a
+start and a duration but no closing top, so its `Cycle Period (s)` and
+`Frequency (Hz)` are blank. The flag is informational: the analysis keeps
+partial cycles in every statistic. The loader does not require the column, so
+files exported before it existed load with the value blank.
+
 Before analysis, the runner subtracts the earliest Phase 1 cycle start from
 both timestamp columns for each source file, device, and treatment profile.
 Thus the first Phase 1 cycle starts at `0`, while timestamps in later phases

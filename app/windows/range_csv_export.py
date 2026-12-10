@@ -6,8 +6,8 @@ Behaviour:
     Writes timing, displacement and metadata for every labelled phase and
     cycle (Phase Summary + Cycle Detail rows).
 Implementation:
-    RANGE_EXPORT_COLUMNS (20 columns); _PX_TO_MM = 0.1 fallback when the
-    series has no finite mm; _range_cycle_records: consecutive tops with a
+    RANGE_EXPORT_COLUMNS (21 columns, trailing "Partial cycle");
+    _PX_TO_MM = 0.1 fallback when the series has no finite mm; _range_cycle_records: consecutive tops with a
     bottom between, positions via np.interp on the baseline series; trailing
     partial cycle (blank period/frequency) up to tagged_cycle_count;
     _vibration_numbers groups Phase 1->2->3; exported timestamps are relative
@@ -61,6 +61,9 @@ RANGE_EXPORT_COLUMNS = (
     "Camera",
     "FPS",
     "Treatment profile",
+    # Yes/No on Cycle Detail rows (Yes = trailing cycle with no closing top, so
+    # no period/frequency); blank on Phase Summary rows and in older exports.
+    "Partial cycle",
 )
 
 
@@ -187,6 +190,7 @@ def _range_cycle_records(extrema, start_s, end_s, baseline, phase_mean_mm):
                 "amplitude_mm": peak_to_peak / 2 if peak_to_peak is not None else None,
                 "period_s": period,
                 "frequency_hz": 1 / period,
+                "partial": False,
             }
         )
 
@@ -225,6 +229,7 @@ def _range_cycle_records(extrema, start_s, end_s, baseline, phase_mean_mm):
                 "amplitude_mm": peak_to_peak / 2 if peak_to_peak is not None else None,
                 "period_s": None,
                 "frequency_hz": None,
+                "partial": True,
             }
         )
         cycle_starts.add(start["time_s"])
@@ -398,6 +403,7 @@ def write_range_export_csv(
                     "Frequency (Hz)": cycle["frequency_hz"],
                     "Cycle Count": len(cycles),
                     **metadata_values,
+                    "Partial cycle": "Yes" if cycle["partial"] else "No",
                 }
                 writer.writerow(_format_row(detail))
     return total_cycles
