@@ -1,14 +1,14 @@
 """Public automatic phase-detection entry point.
 
-Auto Detect entry point (FSM / Signals + auto-refinement) — SONIK QA Vision Tool
+Auto Detect entry point (FSM + auto-refinement) — SONIK QA Vision Tool
 
 Behaviour:
-    Runs noise -> cycles -> profile -> regions -> FSM or Signals per region,
+    Runs noise -> cycles -> profile -> regions -> FSM per region,
     returns Phase 1/2/3 ranges, and for Auto Detect refines boundaries so
     each Phase 1 has 11 tagged cycles.
 Implementation:
     detect_phase_ranges(times, positions, config, profile, profiles,
-        method="FSM"|"Signals") -> PhaseDetectionResult (frozen dataclass:
+        method="FSM") -> PhaseDetectionResult (frozen dataclass:
         phase_ranges, events, candidate_regions, noise_profile, cycle_count,
         diagnostics, profile_metadata).
     FSM evidence queue: heapq keyed by confirmation time (cycle.end_s,
@@ -49,7 +49,6 @@ from .phase_state_machine import (
     PhaseDetectionConfig,
     PhaseDetectionStateMachine,
 )
-from .signals_phase_detector import detect_signals_events
 from .signal_features import (
     estimate_noise_profile,
     extract_cycles,
@@ -86,8 +85,8 @@ def detect_phase_ranges(
     method="FSM",
 ):
     """Detect complete Phase 1/2/3 ranges in a baseline displacement signal."""
-    if method not in ("FSM", "Signals"):
-        raise ValueError("Detection method must be 'FSM' or 'Signals'")
+    if method != "FSM":
+        raise ValueError("Detection method must be 'FSM'")
     base_config = config or PhaseDetectionConfig()
     profiles = list(profiles or default_treatment_profiles())
     if profile is None:
@@ -169,96 +168,85 @@ def detect_phase_ranges(
             for interval in quiet_intervals
             if region.start_s <= interval.start_s < region.end_s
         ]
-        if method == "Signals":
-            region_events, region_diagnostics = detect_signals_events(
-                times,
-                positions,
-                region,
-                region_cycles,
-                noise,
-                profile_config,
+        machine = PhaseDetectionStateMachine(noise, profile_config)
+        evidence = [
+            (cycle.end_s, 0, index, "cycle", cycle)
+            for index, cycle in enumerate(region_cycles)
+        ] + [
+            (
+                interval.end_s,
+                1,
+                len(region_cycles) + index,
+                "quiet",
+                interval,
             )
-            detected_events.extend(region_events)
-        else:
-            machine = PhaseDetectionStateMachine(noise, profile_config)
-            evidence = [
-                (cycle.end_s, 0, index, "cycle", cycle)
-                for index, cycle in enumerate(region_cycles)
-            ] + [
-                (
-                    interval.end_s,
-                    1,
-                    len(region_cycles) + index,
-                    "quiet",
-                    interval,
-                )
-                for index, interval in enumerate(region_quiet_intervals)
-            ]
-            heapq.heapify(evidence)
-            next_evidence_index = len(evidence)
-            energy_quiet_intervals = []
-            while evidence:
-                confirmed_at, _order, _evidence_index, evidence_type, item = (
-                    heapq.heappop(evidence)
-                )
-                if evidence_type == "cycle":
-                    previous_state = machine.state
-                    machine.process_cycle(item)
+            for index, interval in enumerate(region_quiet_intervals)
+        ]
+        heapq.heapify(evidence)
+        next_evidence_index = len(evidence)
+        energy_quiet_intervals = []
+        while evidence:
+            confirmed_at, _order, _evidence_index, evidence_type, item = (
+                heapq.heappop(evidence)
+            )
+            if evidence_type == "cycle":
+                previous_state = machine.state
+                machine.process_cycle(item)
+                if (
+                    previous_state is DetectionState.PHASE_1
+                    and machine.state is DetectionState.PHASE_2
+                ):
+                    event = machine.current_event
+                    if event is None or event.phase2_start_s is None:
+                        continue
+                    minimum_rest = max(
+                        profile_config.phase3_rest_minimum_seconds,
+                        2.0 / event.phase1_frequency_hz,
+                    )
+                    energy_interval = find_energy_decay_interval(
+                        times,
+                        positions,
+                        noise,
+                        event.phase2_start_s,
+                        minimum_duration=minimum_rest,
+                        terminal_rest_minimum_seconds=(
+                            profile_config.terminal_rest_minimum_seconds
+                        ),
+                    )
                     if (
-                        previous_state is DetectionState.PHASE_1
-                        and machine.state is DetectionState.PHASE_2
+                        energy_interval is not None
+                        and energy_interval.start_s > event.phase2_start_s
+                        and energy_interval.end_s > confirmed_at
                     ):
-                        event = machine.current_event
-                        if event is None or event.phase2_start_s is None:
-                            continue
-                        minimum_rest = max(
-                            profile_config.phase3_rest_minimum_seconds,
-                            2.0 / event.phase1_frequency_hz,
-                        )
-                        energy_interval = find_energy_decay_interval(
-                            times,
-                            positions,
-                            noise,
-                            event.phase2_start_s,
-                            minimum_duration=minimum_rest,
-                            terminal_rest_minimum_seconds=(
-                                profile_config.terminal_rest_minimum_seconds
+                        energy_quiet_intervals.append(energy_interval)
+                        heapq.heappush(
+                            evidence,
+                            (
+                                energy_interval.end_s,
+                                2,
+                                next_evidence_index,
+                                "quiet",
+                                energy_interval,
                             ),
                         )
-                        if (
-                            energy_interval is not None
-                            and energy_interval.start_s > event.phase2_start_s
-                            and energy_interval.end_s > confirmed_at
-                        ):
-                            energy_quiet_intervals.append(energy_interval)
-                            heapq.heappush(
-                                evidence,
-                                (
-                                    energy_interval.end_s,
-                                    2,
-                                    next_evidence_index,
-                                    "quiet",
-                                    energy_interval,
-                                ),
-                            )
-                            next_evidence_index += 1
-                else:
-                    machine.process_quiet_interval(item)
+                        next_evidence_index += 1
+            else:
+                machine.process_quiet_interval(item)
 
-            terminal_quiet_interval = (
-                max(
-                    region_quiet_intervals + energy_quiet_intervals,
-                    key=lambda interval: interval.end_s,
-                )
-                if region_quiet_intervals or energy_quiet_intervals
-                else None
+        terminal_quiet_interval = (
+            max(
+                region_quiet_intervals + energy_quiet_intervals,
+                key=lambda interval: interval.end_s,
             )
-            region_events = machine.finish(
-                region.end_s,
-                terminal_quiet_interval=terminal_quiet_interval,
-            )
-            detected_events.extend(region_events)
-            region_diagnostics = machine.candidate_diagnostics
+            if region_quiet_intervals or energy_quiet_intervals
+            else None
+        )
+        region_events = machine.finish(
+            region.end_s,
+            terminal_quiet_interval=terminal_quiet_interval,
+        )
+        detected_events.extend(region_events)
+        region_diagnostics = machine.candidate_diagnostics
 
         for candidate in region_diagnostics:
             candidate["candidate_region"] = region_index

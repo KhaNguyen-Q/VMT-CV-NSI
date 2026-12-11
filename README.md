@@ -11,7 +11,7 @@ Desktop application (PyQt5, PyQtGraph, OpenCV) for tracking a **spring** (vertic
 Key capabilities:
 
 - **Video Tracking & Curve Fitting (`NSI image capture`)** — Track a colored or dark tip in video with ROI cropping, HSV/brightness mask tuning, live plotting, damped/simple harmonic curve fitting, peak-to-peak extrema detection, and CSV/PNG export.
-- **Comparison & Phase Detection (`Compare…`)** — Overlay baseline and comparison CSVs on a shared interactive plot, align phase offsets, label vibration phases manually or automatically (`FSM` / `Signals` with editable treatment profiles), smooth baseline phases, flag outliers, and export labeled range CSVs or Word/CSV/JSON deviation reports.
+- **Comparison & Phase Detection (`Compare…`)** — Overlay baseline and comparison CSVs on a shared interactive plot, align phase offsets, label vibration phases manually or automatically (FSM detector with editable treatment profiles), smooth baseline phases, flag outliers, and export labeled range CSVs or Word/CSV/JSON deviation reports.
 - **Multi-Device Statistical Analysis (`Analyze exported range CSVs…`)** — Aggregate exported range CSVs into Phase, Device-Level, and Device-Variability statistics, reference boundary tables, distribution charts, and reusable `comparator_config.json` baselines.
 - **SharePoint Excel Upload (`--upload-report`)** — Optional CLI workflow to append exported report JSON rows to a SharePoint Excel table via Microsoft Graph.
 - **Oscilloscope CSV Cleaner (`app/utils/clean_csv.py`)** — Standalone utility to clean corrupted SDS oscilloscope CSV files (jump + Hampel MAD outlier filtering) and inspect/overlay/export waveforms.
@@ -110,10 +110,10 @@ Click **Compare…** on the main toolbar to open the comparison window (it runs 
   2. Choose a **Baseline behavior** (`Phase 1`, `Phase 2`, `Phase 3`, or `Other`), optionally enable **Smooth this range** and set **Expected cycles** (`0` uses the detected baseline cycle count).
   3. Click **Add selected baseline range** (use **Remove selected range** after selecting a row in the table to delete it).
 - **Automatic detection (`Auto Detect Phases`):**
-  - Choose **FSM** (finite-state detector; Phase 3 rests require a sustained quiet interval of at least `max(0.4 s, 2/f1)`, allowing short rests to split events when the threshold is met) or **Signals** (rolling cycle-frequency trends and sustained energy decay for phase transitions). Both share waveform scanning, cycle extraction, noise estimation, treatment-profile settings, and automatic tagged-cycle refinement.
+  - Auto Detect uses the **FSM** finite-state detector; Phase 3 rests require a sustained quiet interval of at least `max(0.4 s, 2/f1)`, allowing short rests to split events when the threshold is met. It combines waveform scanning, cycle extraction, noise estimation, treatment-profile settings, and automatic tagged-cycle refinement.
   - Select **Auto Detect** (infers amplitude category from the baseline signal) or a specific profile (`0.4 mm`, `0.7 mm`, `1.1 mm`, or custom profiles).
   - Click **Manage profiles…** to create, duplicate, rename, tune, or delete profiles (the built-in `Auto Detect` profile cannot be deleted). Profiles persist in `data/json/detection_profiles.json`.
-  - Click **Detection diagnostics…** to inspect candidate region intervals, peak density, frequency, periodicity, noise-relative energy, cycle counts, stability, SNR, qualification checks, and (for `Signals`) trend slopes, transition scores, and phase confidences.
+  - Click **Detection diagnostics…** to inspect candidate region intervals, peak density, frequency, periodicity, noise-relative energy, cycle counts, stability, SNR, and qualification checks.
 
 ### Exporting Range CSVs
 
@@ -237,7 +237,7 @@ app/
 ├── app.py                  # GUI & --upload-report CLI entry point
 ├── processing/             # Video capture thread & tip/contour detection
 ├── windows/                # Main GUI, comparison, range analysis, dialogs, reports
-├── automation/             # FSM & Signals phase detectors, profiles, cycle tagging
+├── automation/             # FSM phase detector, profiles, cycle tagging
 ├── analysis/               # Range CSV loader, statistics, plots, comparator, registry
 ├── graph/                  # Microsoft Graph auth, transformer, SharePoint Excel client
 └── utils/                  # Oscillator math, plot exports, oscilloscope CSV cleaner
