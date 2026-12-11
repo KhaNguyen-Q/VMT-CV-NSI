@@ -377,16 +377,17 @@ class BaselineComparatorTests(unittest.TestCase):
             for row in sections[2][1]
             if row[0].endswith("Amplitude (mm) - SD")
         )
-        self.assertEqual(phase_row[1], "1")
-        self.assertIn("FAIL CANDIDATE", phase_row[2])
+        self.assertEqual(phase_row[1], "3")
+        self.assertIn("INCONCLUSIVE", phase_row[2])
+        self.assertIn("3 inconclusive", phase_row[2])
         self.assertEqual(device_row[1], "2")
-        self.assertIn("NORMAL", device_row[2])
-        self.assertEqual(variability_row[1], "2")
-        self.assertIn("normal", variability_row[2])
+        self.assertIn("INCONCLUSIVE", device_row[2])
+        self.assertIn("2 inconclusive", device_row[2])
+        self.assertEqual(variability_row[1], "1")
+        self.assertIn("INCONCLUSIVE", variability_row[2])
         self.assertIn("1 inconclusive", variability_row[2])
-        self.assertEqual(statuses.count("FAIL CANDIDATE"), 1)
-        self.assertGreaterEqual(statuses.count("NORMAL"), 2)
-        self.assertTrue(all(section[3] is not None for section in sections))
+        self.assertEqual(statuses.count("INCONCLUSIVE"), 8)
+        self.assertTrue(all(section[3] is None for section in sections))
 
     def test_range_report_uses_acceptable_range_schema_and_assessment_copy(self):
         import csv as csv_module
@@ -462,25 +463,31 @@ class BaselineComparatorTests(unittest.TestCase):
                 csv_path,
                 [
                     {
-                        "Row type": "Measurement",
-                        "Analysis output": "Device-level",
+                        "Analysis level": "Device-level",
+                        "Treatment profile": "C2",
                         "Device number": "D1",
                         "Phase": "Phase 1",
                         "Vibration": "Vibration 1",
                         "Record type": "Phase Summary",
+                        "Cycle #": "",
+                        "Cycle start (s)": "",
+                        "Cycle end (s)": "",
                         "Measurement": "Amplitude (mm)",
-                        "Values included (n)": 3,
-                        "Baseline output": 2.0,
-                        "Test output": 2.0,
-                        "Baseline SD": 1.0,
-                        "Baseline variance": 1.0,
-                        "Normalized deviation (SD)": 0.0,
+                        "Unit": "mm",
+                        "Observed": 2.0,
+                        "Observed n": 3,
+                        "Reference mean": 2.0,
+                        "Reference SD": 1.0,
+                        "Reference n": 3,
+                        "Range low": 1.0,
+                        "Range high": 3.0,
+                        "Range method": "p5_p95",
+                        "Inside range": "yes",
+                        "Deviation (SD)": 0.0,
                         "Severity": "NORMAL",
-                        "Reference range CSV": "baseline_ranges.csv",
-                        "Range issue": "",
+                        "Note": "",
                     }
                 ],
-                {"Device number": "24006", "Treatment profile": "C2"},
             )
             payload = json.loads(json_path.read_text(encoding="utf-8"))
             document = Document(report_path)
@@ -490,7 +497,8 @@ class BaselineComparatorTests(unittest.TestCase):
 
         self.assertEqual(len(csv_reader.fieldnames), len(set(csv_reader.fieldnames)))
         self.assertEqual(csv_rows[0]["Device number"], "D1")
-        self.assertEqual(csv_rows[0]["Report Device number"], "24006")
+        self.assertEqual(csv_rows[0]["Analysis level"], "Device-level")
+        self.assertNotIn("Report Device number", csv_reader.fieldnames)
         self.assertEqual(csv_rows[0]["Severity"], "NORMAL")
         self.assertEqual(
             payload["excel_table"]["columns"][:4],
@@ -503,7 +511,7 @@ class BaselineComparatorTests(unittest.TestCase):
             ["Measurement", "Values checked", "Outcome summary"],
         )
         paragraphs = "\n".join(paragraph.text for paragraph in document.paragraphs)
-        self.assertIn("selected acceptable boundary", paragraphs)
+        self.assertIn("selected acceptance range", paragraphs)
         self.assertNotIn("Phase 1 and Phase 2 only", paragraphs)
         self.assertEqual(len(document.inline_shapes), 1)
 
@@ -558,15 +566,15 @@ class BaselineComparatorTests(unittest.TestCase):
         cycle_row = next(
             row
             for row in csv_rows
-            if row["Row type"] == "Cycle detail"
-            and row["Analysis output"] == "Phase-level"
+            if row["Record type"] == "Cycle Detail"
+            and row["Analysis level"] == "Phase-level"
             and row["Measurement"] == "Amplitude (mm)"
-            and row["Vibration"] == "All Vibrations"
+            and row["Vibration"] == "Vibration 1"
         )
         self.assertEqual(cycle_row["Cycle #"], "7")
         self.assertEqual(cycle_row["Cycle start (s)"], "1.25")
         self.assertEqual(cycle_row["Cycle end (s)"], "1.75")
-        self.assertEqual(cycle_row["Severity"], "WARNING")
+        self.assertEqual(cycle_row["Severity"], "INCONCLUSIVE")
 
 
 if __name__ == "__main__":
