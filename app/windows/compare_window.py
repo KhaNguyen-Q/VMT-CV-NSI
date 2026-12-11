@@ -4,7 +4,7 @@ Comparison workspace — SONIK QA Vision Tool
 
 Behaviour:
     Overlays a baseline and a new tracking CSV, aligns them, flags outliers,
-    runs Auto Detect (FSM or Signals), lets the user mark/smooth phases, and
+    runs Auto Detect (FSM), lets the user mark/smooth phases, and
     launches range export and reports. Original data is never modified.
 Implementation:
     _read_tracking_csv -> dict {name, path, time_s, px, mm, extrema_only}.
@@ -827,14 +827,6 @@ class CompareWindow(QWidget):
         layout.addLayout(extrema_controls)
 
         profile_controls = QHBoxLayout()
-        profile_controls.addWidget(QLabel("Detection method:"))
-        self.detection_method_combo = QComboBox()
-        self.detection_method_combo.addItems(["FSM", "Signals"])
-        self.detection_method_combo.setToolTip(
-            "FSM uses the existing finite-state detector. Signals uses rolling "
-            "cycle trends and energy decay."
-        )
-        profile_controls.addWidget(self.detection_method_combo)
         profile_controls.addWidget(QLabel("Treatment profile:"))
         self.treatment_profile_combo = QComboBox()
         self._refresh_treatment_profile_combo()
@@ -1153,7 +1145,7 @@ class CompareWindow(QWidget):
                 extrema=extrema,
                 profile=selected_profile,
                 profiles=self._treatment_profiles,
-                method=self.detection_method_combo.currentText(),
+                method="FSM",
             )
         except ValueError as exc:
             QMessageBox.warning(self, "Auto Detect Phases", str(exc))

@@ -40,7 +40,6 @@ DATA_CSV = PROJECT_ROOT / "data" / "csv"
 # Testprofileoutputcsv/T1test.csv in 841b874). The tests that use them run
 # only when a developer has the file locally and skip otherwise.
 LEGACY_BASELINE_1_1 = DATA_CSV / "Baseline1.1.csv"
-LEGACY_BASELINE_0_7 = DATA_CSV / "Baseline0.7.csv"
 LEGACY_T1_TEST = DATA_CSV / "Testprofileoutputcsv" / "T1test.csv"
 
 # Committed raw tracking CSVs.
@@ -647,53 +646,6 @@ class PhaseDetectionTests(unittest.TestCase):
             ["Phase 1", "Phase 2", "Phase 3"] * 5,
         )
 
-    @unittest.skipUnless(
-        LEGACY_T1_TEST.is_file(),
-        "Requires local fixture data/csv/Testprofileoutputcsv/T1test.csv",
-    )
-    def test_signals_method_uses_trends_and_energy_decay_on_t1(self):
-        times, positions = _load_tracking_csv(LEGACY_T1_TEST)
-
-        result = detect_phase_ranges(times, positions, method="Signals")
-
-        self.assertEqual(result.profile_metadata["detection_method"], "Signals")
-        self.assertEqual(len(result.events), 2)
-        self.assertAlmostEqual(result.events[0]["vibration_start_s"], 1.1106, delta=0.02)
-        self.assertAlmostEqual(result.events[0]["phase2_start_s"], 1.8634, delta=0.1)
-        self.assertGreater(result.events[0]["phase3_start_s"], 2.3)
-        trend_diagnostics = [
-            diagnostic
-            for diagnostic in result.diagnostics
-            if "frequency_slope" in diagnostic
-        ]
-        self.assertTrue(trend_diagnostics)
-        for field in (
-            "frequency_slope",
-            "frequency_cv",
-            "rolling_frequency_ratio",
-            "amplitude_slope",
-            "amplitude_cv",
-            "energy_slope",
-            "transition_score",
-            "phase1_confidence",
-            "phase2_confidence",
-            "phase3_confidence",
-        ):
-            self.assertIn(field, trend_diagnostics[0])
-
-    @unittest.skipUnless(
-        LEGACY_BASELINE_0_7.is_file(),
-        "Requires local fixture data/csv/Baseline0.7.csv",
-    )
-    def test_signals_method_detects_repeated_events_in_one_candidate_region(self):
-        times, positions = _load_tracking_csv(LEGACY_BASELINE_0_7)
-
-        result = detect_phase_ranges(times, positions, method="Signals")
-
-        self.assertEqual(len(result.candidate_regions), 1)
-        self.assertEqual(len(result.events), 6)
-        self.assertEqual(len(result.phase_ranges), 18)
-
     def test_fsm_detects_eleven_cycle_phase_one_on_committed_t1(self):
         times, positions = _load_tracking_csv(COMMITTED_T1_24016)
 
@@ -723,11 +675,21 @@ class PhaseDetectionTests(unittest.TestCase):
             [11, 11, 11, 11, 11],
         )
 
-    def test_unknown_detection_method_is_rejected(self):
+    def test_non_fsm_detection_methods_are_rejected(self):
         times, positions = _recording_with_vibration()
 
-        with self.assertRaisesRegex(ValueError, "Detection method"):
-            detect_phase_ranges(times, positions, method="Other")
+        for method in ("Signals", "Other"):
+            with self.subTest(method=method):
+                with self.assertRaisesRegex(
+                    ValueError, "Detection method must be 'FSM'"
+                ):
+                    detect_phase_ranges(times, positions, method=method)
+                with self.assertRaisesRegex(
+                    ValueError, "Detection method must be 'FSM'"
+                ):
+                    detect_phase_ranges_with_auto_refinement(
+                        times, positions, extrema=None, method=method
+                    )
 
     def test_first_candidate_can_qualify_at_the_recording_start(self):
         machine = PhaseDetectionStateMachine(
