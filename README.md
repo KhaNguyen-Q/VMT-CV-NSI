@@ -10,7 +10,7 @@ Desktop application (PyQt5, PyQtGraph, OpenCV) for tracking a **spring** (vertic
 
 Key capabilities:
 
-- **Video Tracking & Curve Fitting (`NSI image capture`)** — Track a colored or dark tip in video with ROI cropping, HSV/brightness mask tuning, live plotting, damped/simple harmonic curve fitting, peak-to-peak extrema detection, and CSV/PNG export.
+- **Video Tracking & Curve Fitting (`NSI image capture`)** — TraFck a colored or dark tip in video with ROI cropping, HSV/brightness mask tuning, live plotting, damped/simple harmonic curve fitting, peak-to-peak extrema detection, and CSV/PNG export.
 - **Comparison & Phase Detection (`Compare…`)** — Overlay baseline and comparison CSVs on a shared interactive plot, align phase offsets, label vibration phases manually or automatically (FSM detector with editable treatment profiles), smooth baseline phases, flag outliers, and export labeled range CSVs or Word/CSV/JSON deviation reports.
 - **Multi-Device Statistical Analysis (`Analyze exported range CSVs…`)** — Aggregate exported range CSVs into Phase, Device-Level, and Device-Variability statistics, reference boundary tables, distribution charts, and reusable `comparator_config.json` baselines.
 - **SharePoint Excel Upload (`--upload-report`)** — Optional CLI workflow to append exported report JSON rows to a SharePoint Excel table via Microsoft Graph.
@@ -64,6 +64,12 @@ python app/app.py
 ```
 
 ---
+
+Run tests:
+
+```bash
+python -m unittest discover -s tests -v
+```
 
 ## 1. Recording & Tracking Window
 

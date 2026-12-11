@@ -103,8 +103,8 @@ from utils.utils import (
     get_project_root,
 )
 from windows.graph_viewbox import GraphViewBox
-from windows.report_export import (
-    ReportExportButton,
+from windows.comparisonreport import ReportExportButton
+from windows.comparisonreport.tracking import (
     _peak_to_peak_stats,
     _phase_weight,
     _series_position,

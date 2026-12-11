@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from PyQt5.QtWidgets import QApplication, QMessageBox
 
 from automation.detection_profiles import default_treatment_profiles
+from windows.comparisonreport import ReportExportButton
 from windows.compare_window import CompareWindow
 
 _APP = None
@@ -34,6 +35,16 @@ class CompareWindowFilterTests(unittest.TestCase):
             window = CompareWindow()
         self.addCleanup(window.close)
         return window
+
+    def test_report_export_button_invokes_injected_callable(self):
+        window = self._window()
+        calls = []
+        button = ReportExportButton(window, exporter=calls.append)
+        self.addCleanup(button.deleteLater)
+
+        button.export_report()
+
+        self.assertEqual(calls, [window])
 
     def test_auto_detect_and_baseline_plot_are_limited_to_blue_bounds(self):
         window = self._window()

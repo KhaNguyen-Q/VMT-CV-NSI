@@ -518,9 +518,10 @@ class BaselineComparatorTests(unittest.TestCase):
     def test_comparator_keeps_cycle_context_and_scores_each_cycle(self):
         import csv
         import pandas as pd
-        from types import SimpleNamespace
 
-        from windows.report_export import _range_export_report_data
+        from windows.comparisonreport.range_comparison_report import (
+            build_range_comparison_report_data,
+        )
 
         with tempfile.TemporaryDirectory() as temp_dir:
             config_path = self._create_analysis_run(Path(temp_dir) / "C2Baseline")
@@ -552,10 +553,9 @@ class BaselineComparatorTests(unittest.TestCase):
                     }
                 ]
             )
-            window = SimpleNamespace(_comparison_range_df=comparison)
             _summary, details, _statuses, csv_rows, _summaries = (
-                _range_export_report_data(
-                    window,
+                build_range_comparison_report_data(
+                    comparison,
                     {
                         "config_path": str(config_path),
                         "treatment_profile": "C2-(Left, Middle, Right)",

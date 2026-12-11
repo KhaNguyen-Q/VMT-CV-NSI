@@ -23,6 +23,7 @@ from analysis.comparator import (
 from analysis.loader import load_range_csvs
 from analysis.runner import run_all_analyses
 from windows import report_export
+from windows.comparisonreport import range_comparison_report
 from windows.range_report_docx import (
     MAX_FLAGGED_POINTS_PER_LEVEL,
     save_range_reports,
@@ -293,9 +294,15 @@ class PipelineReportTests(unittest.TestCase):
         }
         metadata = {"Device number": devices[0], "Treatment profile": PROFILE}
         report_path = root / "out" / "report.docx"
-        with mock.patch.object(report_export, "QMessageBox") as box:
+        with mock.patch.object(
+            range_comparison_report, "QMessageBox"
+        ) as box:
             report_export._save_range_export_report(
-                window, str(report_path), metadata, selection
+                window,
+                str(report_path),
+                metadata,
+                selection,
+                message_box=box,
             )
         assert [c[0] for c in box.method_calls] == ["information"], box.method_calls
         with open(report_path.with_suffix(".json"), encoding="utf-8") as handle:

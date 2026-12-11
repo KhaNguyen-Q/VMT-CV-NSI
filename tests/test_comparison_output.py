@@ -16,6 +16,7 @@ from analysis.comparator import compare_range_export, load_range_comparison_csv
 from analysis.loader import load_range_csvs
 from analysis.runner import run_all_analyses
 from windows import report_export
+from windows.comparisonreport import range_comparison_report
 from windows.range_csv_export import RANGE_EXPORT_COLUMNS
 
 PROFILE = "C2-(Left, Middle, Right)"
@@ -146,9 +147,15 @@ class ComparisonOutputTests(unittest.TestCase):
             "Comparison CSV": str(cls.member_path),
         }
         cls.report_path = root / "out" / "comparison_report.docx"
-        with mock.patch.object(report_export, "QMessageBox") as message_box:
+        with mock.patch.object(
+            range_comparison_report, "QMessageBox"
+        ) as message_box:
             report_export._save_range_export_report(
-                window, str(cls.report_path), metadata, selection
+                window,
+                str(cls.report_path),
+                metadata,
+                selection,
+                message_box=message_box,
             )
         cls.messages = message_box.method_calls
         with open(

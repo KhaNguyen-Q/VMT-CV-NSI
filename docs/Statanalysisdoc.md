@@ -468,8 +468,13 @@ signals, not final device pass/fail results.
 
 ### Word report layout (range-export comparisons)
 
-`app/windows/range_report_docx.py` writes the two Word files from the scored
-rows, the level roll-ups and the tidy CSV rows; it does not score anything.
+The `app/windows/comparisonreport/` package contains the report components:
+`tracking.py` handles waveform comparisons, `range_comparison_report.py` builds
+and saves range-comparison outputs, and `range_comparison_docx.py` writes the
+two Word files from scored rows, level roll-ups and tidy CSV rows; it does not
+score anything.
+The older `app/windows/report_export.py` and
+`app/windows/range_report_docx.py` paths remain as compatibility facades.
 The internal report (`<name>.docx`) is laid out as an engineering report:
 
 1. Summary: overall verdict, the reason (the level or levels at the verdict,
