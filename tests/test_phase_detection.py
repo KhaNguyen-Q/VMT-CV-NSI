@@ -32,6 +32,29 @@ from app.automation.signal_features import (
 from app.utils.utils import find_peak_to_peak_extrema
 from app.windows.range_csv_export import tagged_cycle_count
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DATA_CSV = PROJECT_ROOT / "data" / "csv"
+
+# Legacy local-only recordings. They were never committed (0.4csv.csv,
+# 0.4secondrun.csv) or were removed from the repo (Baseline*.csv in ccd0fd9,
+# Testprofileoutputcsv/T1test.csv in 841b874). The tests that use them run
+# only when a developer has the file locally and skip otherwise.
+LEGACY_BASELINE_1_1 = DATA_CSV / "Baseline1.1.csv"
+LEGACY_BASELINE_0_7 = DATA_CSV / "Baseline0.7.csv"
+LEGACY_T1_TEST = DATA_CSV / "Testprofileoutputcsv" / "T1test.csv"
+
+# Committed raw tracking CSVs.
+COMMITTED_C2_24023 = DATA_CSV / "C2_csvData" / "24023-C2Left-13_11_2026.csv"
+COMMITTED_T1_24016 = DATA_CSV / "T1_csvData" / "24016-T1Left-27_11_2026-240FPS.csv"
+
+
+def _load_tracking_csv(path, position_column="y_px"):
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    times = np.asarray([float(row["time_s"]) for row in rows])
+    positions = np.asarray([float(row[position_column]) for row in rows])
+    return times, positions
+
 
 def _recording_with_vibration(start_s=1.0, noise_seed=4):
     sample_rate = 100.0
@@ -397,13 +420,12 @@ class PhaseDetectionTests(unittest.TestCase):
             result.profile_metadata["auto_refinement"]["time_limit_reached"]
         )
 
+    @unittest.skipUnless(
+        LEGACY_BASELINE_1_1.is_file(),
+        "Requires local fixture data/csv/Baseline1.1.csv",
+    )
     def test_auto_refinement_improves_tagged_cycle_score_on_sample(self):
-        project_root = Path(__file__).resolve().parents[1]
-        recording_path = project_root / "data" / "csv" / "Baseline1.1.csv"
-        with recording_path.open(newline="", encoding="utf-8") as handle:
-            rows = list(csv.DictReader(handle))
-        times = np.asarray([float(row["time_s"]) for row in rows])
-        positions = np.asarray([float(row["y_px"]) for row in rows])
+        times, positions = _load_tracking_csv(LEGACY_BASELINE_1_1)
         extrema = find_peak_to_peak_extrema(times, positions)
         profiles = default_treatment_profiles()
         auto_profile = next(
@@ -436,7 +458,6 @@ class PhaseDetectionTests(unittest.TestCase):
         )
 
     def test_auto_profile_detects_low_and_high_amplitude_baseline_files(self):
-        project_root = Path(__file__).resolve().parents[1]
         expected = {
             "0.4csv.csv": ("0.4 mm", 4),
             "Baseline0.7.csv": ("0.7 mm", 6),
@@ -444,12 +465,10 @@ class PhaseDetectionTests(unittest.TestCase):
         }
         for filename, (category, expected_event_count) in expected.items():
             with self.subTest(filename=filename):
-                with (project_root / "data" / "csv" / filename).open(
-                    newline="", encoding="utf-8"
-                ) as handle:
-                    rows = list(csv.DictReader(handle))
-                times = np.asarray([float(row["time_s"]) for row in rows])
-                positions = np.asarray([float(row["y_px"]) for row in rows])
+                recording_path = DATA_CSV / filename
+                if not recording_path.is_file():
+                    self.skipTest(f"Requires local fixture data/csv/{filename}")
+                times, positions = _load_tracking_csv(recording_path)
 
                 result = detect_phase_ranges(times, positions)
 
@@ -497,14 +516,14 @@ class PhaseDetectionTests(unittest.TestCase):
             delta=0.15,
         )
 
+    @unittest.skipUnless(
+        (DATA_CSV / "0.4secondrun.csv").is_file(),
+        "Requires local fixture data/csv/0.4secondrun.csv",
+    )
     def test_auto_profile_detects_tagged_extrema_csv(self):
-        project_root = Path(__file__).resolve().parents[1]
-        with (project_root / "data" / "csv" / "0.4secondrun.csv").open(
-            newline="", encoding="utf-8"
-        ) as handle:
-            rows = list(csv.DictReader(handle))
-        times = np.asarray([float(row["time_s"]) for row in rows])
-        positions = np.asarray([float(row["position_px"]) for row in rows])
+        times, positions = _load_tracking_csv(
+            DATA_CSV / "0.4secondrun.csv", position_column="position_px"
+        )
 
         uniform_times, uniform_positions = resample_extrema_signal(times, positions)
         result = detect_phase_ranges(uniform_times, uniform_positions)
@@ -557,17 +576,12 @@ class PhaseDetectionTests(unittest.TestCase):
             ["Auto Detect", "Customer Calibration"],
         )
 
+    @unittest.skipUnless(
+        LEGACY_BASELINE_1_1.is_file(),
+        "Requires local fixture data/csv/Baseline1.1.csv",
+    )
     def test_detects_initial_and_terminal_events_in_baseline_recording(self):
-        recording_path = (
-            Path(__file__).resolve().parents[1]
-            / "data"
-            / "csv"
-            / "Baseline1.1.csv"
-        )
-        with recording_path.open(newline="", encoding="utf-8") as handle:
-            rows = list(csv.DictReader(handle))
-        times = np.asarray([float(row["time_s"]) for row in rows])
-        positions = np.asarray([float(row["y_px"]) for row in rows])
+        times, positions = _load_tracking_csv(LEGACY_BASELINE_1_1)
 
         result = detect_phase_ranges(times, positions)
 
@@ -580,18 +594,12 @@ class PhaseDetectionTests(unittest.TestCase):
         self.assertAlmostEqual(result.events[-1]["vibration_start_s"], 7.771, delta=0.1)
         self.assertAlmostEqual(result.events[-1]["phase3_end_s"], times[-1])
 
+    @unittest.skipUnless(
+        LEGACY_T1_TEST.is_file(),
+        "Requires local fixture data/csv/Testprofileoutputcsv/T1test.csv",
+    )
     def test_fsm_restores_frequency_threshold_transition_on_t1(self):
-        recording_path = (
-            Path(__file__).resolve().parents[1]
-            / "data"
-            / "csv"
-            / "Testprofileoutputcsv"
-            / "T1test.csv"
-        )
-        with recording_path.open(newline="", encoding="utf-8") as handle:
-            rows = list(csv.DictReader(handle))
-        times = np.asarray([float(row["time_s"]) for row in rows])
-        positions = np.asarray([float(row["y_px"]) for row in rows])
+        times, positions = _load_tracking_csv(LEGACY_T1_TEST)
 
         result = detect_phase_ranges(times, positions)
 
@@ -615,18 +623,9 @@ class PhaseDetectionTests(unittest.TestCase):
         self.assertEqual(result.profile_metadata["detection_method"], "FSM")
 
     def test_fsm_splits_c2_events_at_short_quiet_rest_intervals(self):
-        recording_path = (
-            Path(__file__).resolve().parents[1]
-            / "data"
-            / "csv"
-            / "Testprofileoutputcsv"
-            / "Testoutputv2"
-            / "C2-leftflashv2.csv"
-        )
-        with recording_path.open(newline="", encoding="utf-8") as handle:
-            rows = list(csv.DictReader(handle))
-        times = np.asarray([float(row["time_s"]) for row in rows])
-        positions = np.asarray([float(row["y_px"]) for row in rows])
+        # C2-leftflashv2.csv was never committed. 24023 C2 reproduces every
+        # expected value below (first start 2.2366 s, Phase 2 start 2.9026 s).
+        times, positions = _load_tracking_csv(COMMITTED_C2_24023)
 
         result = detect_phase_ranges(times, positions, method="FSM")
 
@@ -648,18 +647,12 @@ class PhaseDetectionTests(unittest.TestCase):
             ["Phase 1", "Phase 2", "Phase 3"] * 5,
         )
 
+    @unittest.skipUnless(
+        LEGACY_T1_TEST.is_file(),
+        "Requires local fixture data/csv/Testprofileoutputcsv/T1test.csv",
+    )
     def test_signals_method_uses_trends_and_energy_decay_on_t1(self):
-        recording_path = (
-            Path(__file__).resolve().parents[1]
-            / "data"
-            / "csv"
-            / "Testprofileoutputcsv"
-            / "T1test.csv"
-        )
-        with recording_path.open(newline="", encoding="utf-8") as handle:
-            rows = list(csv.DictReader(handle))
-        times = np.asarray([float(row["time_s"]) for row in rows])
-        positions = np.asarray([float(row["y_px"]) for row in rows])
+        times, positions = _load_tracking_csv(LEGACY_T1_TEST)
 
         result = detect_phase_ranges(times, positions, method="Signals")
 
@@ -688,23 +681,89 @@ class PhaseDetectionTests(unittest.TestCase):
         ):
             self.assertIn(field, trend_diagnostics[0])
 
+    @unittest.skipUnless(
+        LEGACY_BASELINE_0_7.is_file(),
+        "Requires local fixture data/csv/Baseline0.7.csv",
+    )
     def test_signals_method_detects_repeated_events_in_one_candidate_region(self):
-        recording_path = (
-            Path(__file__).resolve().parents[1]
-            / "data"
-            / "csv"
-            / "Baseline0.7.csv"
-        )
-        with recording_path.open(newline="", encoding="utf-8") as handle:
-            rows = list(csv.DictReader(handle))
-        times = np.asarray([float(row["time_s"]) for row in rows])
-        positions = np.asarray([float(row["y_px"]) for row in rows])
+        times, positions = _load_tracking_csv(LEGACY_BASELINE_0_7)
 
         result = detect_phase_ranges(times, positions, method="Signals")
 
         self.assertEqual(len(result.candidate_regions), 1)
         self.assertEqual(len(result.events), 6)
         self.assertEqual(len(result.phase_ranges), 18)
+
+    def test_fsm_detects_eleven_cycle_phase_one_on_committed_t1(self):
+        times, positions = _load_tracking_csv(COMMITTED_T1_24016)
+
+        result = detect_phase_ranges(times, positions, method="FSM")
+
+        self.assertEqual(result.profile_metadata["detection_method"], "FSM")
+        self.assertEqual(len(result.events), 5)
+        self.assertEqual(
+            [phase["label"] for phase in result.phase_ranges],
+            ["Phase 1", "Phase 2", "Phase 3"] * 5,
+        )
+        self.assertAlmostEqual(
+            result.events[0]["vibration_start_s"], 2.136, delta=0.02
+        )
+        self.assertAlmostEqual(
+            result.events[0]["phase2_start_s"], 2.813, delta=0.02
+        )
+        extrema = find_peak_to_peak_extrema(times, positions)
+        phase1_ranges = [
+            phase for phase in result.phase_ranges if phase["label"] == "Phase 1"
+        ]
+        self.assertEqual(
+            [
+                tagged_cycle_count(extrema, phase["start_s"], phase["end_s"])
+                for phase in phase1_ranges
+            ],
+            [11, 11, 11, 11, 11],
+        )
+
+    def test_signals_method_uses_trends_and_energy_decay_on_committed_t1(self):
+        times, positions = _load_tracking_csv(COMMITTED_T1_24016)
+
+        result = detect_phase_ranges(times, positions, method="Signals")
+
+        self.assertEqual(result.profile_metadata["detection_method"], "Signals")
+        self.assertEqual(len(result.events), 5)
+        self.assertEqual(len(result.phase_ranges), 15)
+        self.assertEqual(
+            [phase["label"] for phase in result.phase_ranges],
+            ["Phase 1", "Phase 2", "Phase 3"] * 5,
+        )
+        self.assertAlmostEqual(
+            result.events[0]["vibration_start_s"], 2.136, delta=0.02
+        )
+        self.assertAlmostEqual(
+            result.events[0]["phase2_start_s"], 2.625, delta=0.1
+        )
+        for event in result.events:
+            self.assertLess(event["vibration_start_s"], event["phase2_start_s"])
+            self.assertLess(event["phase2_start_s"], event["phase3_start_s"])
+            self.assertLess(event["phase3_start_s"], event["phase3_end_s"])
+        trend_diagnostics = [
+            diagnostic
+            for diagnostic in result.diagnostics
+            if "frequency_slope" in diagnostic
+        ]
+        self.assertTrue(trend_diagnostics)
+        for field in (
+            "frequency_slope",
+            "frequency_cv",
+            "rolling_frequency_ratio",
+            "amplitude_slope",
+            "amplitude_cv",
+            "energy_slope",
+            "transition_score",
+            "phase1_confidence",
+            "phase2_confidence",
+            "phase3_confidence",
+        ):
+            self.assertIn(field, trend_diagnostics[0])
 
     def test_unknown_detection_method_is_rejected(self):
         times, positions = _recording_with_vibration()
