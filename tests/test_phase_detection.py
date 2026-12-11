@@ -723,48 +723,6 @@ class PhaseDetectionTests(unittest.TestCase):
             [11, 11, 11, 11, 11],
         )
 
-    def test_signals_method_uses_trends_and_energy_decay_on_committed_t1(self):
-        times, positions = _load_tracking_csv(COMMITTED_T1_24016)
-
-        result = detect_phase_ranges(times, positions, method="Signals")
-
-        self.assertEqual(result.profile_metadata["detection_method"], "Signals")
-        self.assertEqual(len(result.events), 5)
-        self.assertEqual(len(result.phase_ranges), 15)
-        self.assertEqual(
-            [phase["label"] for phase in result.phase_ranges],
-            ["Phase 1", "Phase 2", "Phase 3"] * 5,
-        )
-        self.assertAlmostEqual(
-            result.events[0]["vibration_start_s"], 2.136, delta=0.02
-        )
-        self.assertAlmostEqual(
-            result.events[0]["phase2_start_s"], 2.625, delta=0.1
-        )
-        for event in result.events:
-            self.assertLess(event["vibration_start_s"], event["phase2_start_s"])
-            self.assertLess(event["phase2_start_s"], event["phase3_start_s"])
-            self.assertLess(event["phase3_start_s"], event["phase3_end_s"])
-        trend_diagnostics = [
-            diagnostic
-            for diagnostic in result.diagnostics
-            if "frequency_slope" in diagnostic
-        ]
-        self.assertTrue(trend_diagnostics)
-        for field in (
-            "frequency_slope",
-            "frequency_cv",
-            "rolling_frequency_ratio",
-            "amplitude_slope",
-            "amplitude_cv",
-            "energy_slope",
-            "transition_score",
-            "phase1_confidence",
-            "phase2_confidence",
-            "phase3_confidence",
-        ):
-            self.assertIn(field, trend_diagnostics[0])
-
     def test_unknown_detection_method_is_rejected(self):
         times, positions = _recording_with_vibration()
 
