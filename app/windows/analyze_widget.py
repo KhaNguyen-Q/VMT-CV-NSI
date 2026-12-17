@@ -22,13 +22,14 @@ See: docs/SONIK QA Vision tool -codebase.md §4, 5, 15
 
 import os
 import math
-from PyQt5.QtCore import pyqtSignal, pyqtSlot
+from PyQt5.QtCore import Qt, pyqtSignal, pyqtSlot
 from PyQt5.QtWidgets import (
     QLabel,
     QGridLayout,
     QWidget,
     QPushButton,
     QMessageBox,
+    QCheckBox,
     QDoubleSpinBox,
     QSpinBox,
     QComboBox,
@@ -91,7 +92,12 @@ class AnalyzeWidget(QWidget):
         self.k_over_m_value_label = QLabel("0")
         self.axis_value_label = QLabel("-")
         self.fps_value_label = QLabel("-")
-        self.time_scale_value_label = QLabel("1.0000")
+        self.timestamp_source_value_label = QLabel("Not decoded")
+        self.timing_correction_value_label = QLabel("No correction (scale 1.0)")
+        self.timing_stream_details_label = QLabel("No video selected")
+        self.timing_stream_details_label.setWordWrap(True)
+        self.timing_metadata_label = QLabel("No video selected")
+        self.timing_metadata_label.setWordWrap(True)
         self.equilibrium_value_label = QLabel("0 px")
         self.p2p_px_label = QLabel("0 px")
         self.p2p_mm_label = QLabel("0 mm")
@@ -133,9 +139,19 @@ class AnalyzeWidget(QWidget):
         self.time_scale_spin.setSingleStep(0.01)
         self.time_scale_spin.setValue(1.0)
         self.time_scale_spin.setToolTip(
-            "Multiply file timestamps by this. Remapped clip: "
-            "original_duration / file_duration (e.g. 72.5/39.5 ≈ 1.8354). "
-            "Scales plot, CSV, and fits. Use 1.0 when file FPS matches real time."
+            "Multiply per-frame presentation timestamps by this scale. "
+            "Non-unit scales require explicit verification for each selected video."
+        )
+        self.time_scale_verified_check = QCheckBox(
+            "I verified the timing correction for this recording"
+        )
+        self.time_scale_verified_check.setToolTip(
+            "Required before processing with a non-unit time scale. "
+            "FPS alone is not evidence of a slow-motion multiplier."
+        )
+        self.time_scale_spin.valueChanged.connect(self._time_scale_changed)
+        self.time_scale_verified_check.toggled.connect(
+            self._update_timing_correction_display
         )
 
         self.graph_time_start_spin = QDoubleSpinBox()
@@ -199,6 +215,23 @@ class AnalyzeWidget(QWidget):
         root_layout.setContentsMargins(6, 4, 6, 4)
         root_layout.setSpacing(5)
 
+        timing_group = QGroupBox("Video timing")
+        timing_layout = QGridLayout(timing_group)
+        timing_layout.setContentsMargins(6, 4, 6, 4)
+        timing_layout.setVerticalSpacing(2)
+        timing_rows = [
+            (QLabel("Reported stream rate:"), self.fps_value_label),
+            (QLabel("Stream details:"), self.timing_stream_details_label),
+            (QLabel("Frame timestamps:"), self.timestamp_source_value_label),
+            (QLabel("Applied correction:"), self.timing_correction_value_label),
+            (QLabel("Available metadata:"), self.timing_metadata_label),
+        ]
+        for row, (label, value_widget) in enumerate(timing_rows):
+            timing_layout.addWidget(label, row, 0, Qt.AlignTop)
+            timing_layout.addWidget(value_widget, row, 1)
+        timing_layout.setColumnStretch(1, 1)
+        root_layout.addWidget(timing_group)
+
         # Signal & tracking readouts
         signal_group = QGroupBox("Signal & Tracking")
         signal_layout = QGridLayout(signal_group)
@@ -211,8 +244,6 @@ class AnalyzeWidget(QWidget):
         signal_rows = [
             (QLabel("Axis:"), self.axis_value_label),
             (QLabel("Equilibrium:"), self.equilibrium_value_label),
-            (QLabel("File FPS:"), self.fps_value_label),
-            (QLabel("Applied scale:"), self.time_scale_value_label),
             (tip_l_label, self.tip_length_px_label),
             (detect_l_label, self.tip_length_detect_px_label),
             (QLabel("P2P (px):"), self.p2p_px_label),
@@ -258,6 +289,7 @@ class AnalyzeWidget(QWidget):
         for row, (label, control) in enumerate(calibration_rows):
             calibration_layout.addWidget(label, row, 0)
             calibration_layout.addWidget(control, row, 1)
+        calibration_layout.addWidget(self.time_scale_verified_check, len(calibration_rows), 0, 1, 2)
         calibration_layout.setColumnStretch(1, 1)
         root_layout.addWidget(calibration_group)
 
@@ -325,6 +357,75 @@ class AnalyzeWidget(QWidget):
 
     def time_scale(self):
         return float(self.time_scale_spin.value())
+
+    def time_scale_verified(self):
+        return self.time_scale_verified_check.isChecked()
+
+    def reset_time_scale_verification(self):
+        self.time_scale_verified_check.setChecked(False)
+
+    def set_video_timing_info(self, info):
+        if info is None:
+            self.fps_value_label.setText("-")
+            self.timing_stream_details_label.setText("No video selected")
+            self.timestamp_source_value_label.setText("Not decoded")
+            self.timing_metadata_label.setText("No video selected")
+            self._update_timing_correction_display()
+            return
+
+        rate = info.reported_rate
+        if rate is None:
+            self.fps_value_label.setText("Not reported")
+        else:
+            self.fps_value_label.setText(
+                f"{info.rate_field or 'stream rate'} "
+                f"{rate.numerator}/{rate.denominator} "
+                f"({float(rate):.6f} fps)"
+            )
+        frame_count = (
+            str(info.frame_count) if info.frame_count is not None else "unknown"
+        )
+        duration = (
+            f"{float(info.duration):.6f} s"
+            if info.duration is not None
+            else "unknown"
+        )
+        self.timing_stream_details_label.setText(
+            f"{info.format_name}; {frame_count} frames; {duration}"
+        )
+        self.timestamp_source_value_label.setText(
+            "PyAV frame PTS when available; confirmed during decoding"
+        )
+        if info.metadata:
+            metadata = "\n".join(
+                f"{key}: {value}"
+                for key, value in list(info.metadata.items())[:12]
+            )
+            if len(info.metadata) > 12:
+                metadata += f"\n… and {len(info.metadata) - 12} more tags"
+            self.timing_metadata_label.setText(metadata)
+        else:
+            self.timing_metadata_label.setText("No container or stream tags reported")
+        self._update_timing_correction_display()
+
+    def _update_timing_correction_display(self, *_args):
+        scale = self.time_scale()
+        uses_cfr_fallback = "assumed CFR" in self.timestamp_source_value_label.text()
+        if uses_cfr_fallback and self.time_scale_verified():
+            text = f"Assumed CFR verified by user; scale × {scale:.4f}"
+        elif uses_cfr_fallback:
+            text = "CFR fallback unverified — processing is blocked"
+        elif abs(scale - 1.0) < 0.00005:
+            text = "None; source timestamps preserved (scale 1.0)"
+        elif self.time_scale_verified():
+            text = f"× {scale:.4f}; user verified for this recording"
+        else:
+            text = f"× {scale:.4f}; NOT verified — processing is blocked"
+        self.timing_correction_value_label.setText(text)
+
+    def _time_scale_changed(self, *_args):
+        self.time_scale_verified_check.setChecked(False)
+        self._update_timing_correction_display()
 
     def export_time_range(self):
         return (
@@ -408,14 +509,37 @@ class AnalyzeWidget(QWidget):
         self.axis_value_label.setText(str(axis))
         fps = params.get("fps")
         if fps is not None:
-            self.fps_value_label.setText(f"{float(fps):.3f}")
+            fps_fraction = params.get("fps_fraction")
+            if fps_fraction:
+                self.fps_value_label.setText(
+                    f"{params.get('fps_rate_field') or 'stream rate'} "
+                    f"{fps_fraction} ({float(fps):.6f} fps)"
+                )
+            else:
+                self.fps_value_label.setText(f"{float(fps):.6f}")
         else:
-            self.fps_value_label.setText("-")
-        time_scale = params.get("time_scale")
-        if time_scale is not None:
-            self.time_scale_value_label.setText(f"{float(time_scale):.4f}")
-        else:
-            self.time_scale_value_label.setText("-")
+            self.fps_value_label.setText("Not reported")
+        self.timestamp_source_value_label.setText(
+            str(params.get("timestamp_source", "Not decoded"))
+        )
+        if params.get("timing_frame_count") is not None:
+            duration = params.get("timing_duration_s")
+            duration_text = (
+                f"{float(duration):.6f} s" if duration is not None else "unknown"
+            )
+            self.timing_stream_details_label.setText(
+                f"{params.get('timing_format', 'unknown')}; "
+                f"{params['timing_frame_count']} frames; {duration_text}; "
+                f"display rotation {params.get('display_rotation_cw', 0)}° CW"
+            )
+        metadata = params.get("timing_metadata")
+        if metadata:
+            self.timing_metadata_label.setText(
+                "\n".join(
+                    f"{key}: {value}" for key, value in list(metadata.items())[:12]
+                )
+            )
+        self._update_timing_correction_display()
         equilibrium = params.get("equilibrium")
         if equilibrium is not None:
             self.equilibrium_value_label.setText(f"{equilibrium:.2f} px")

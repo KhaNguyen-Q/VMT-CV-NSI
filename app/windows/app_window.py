@@ -58,6 +58,7 @@ from PyQt5.QtCore import pyqtSlot
 import numpy as np
 from scipy.optimize import curve_fit
 from processing.video_thread import VideoThread
+from processing.timeconvert import VideoTimingError, inspect_video_timing
 from windows.hsv_slider import HSVSlider
 from windows.analyze_widget import AnalyzeWidget
 from windows.graph_viewbox import GraphViewBox
@@ -490,7 +491,14 @@ class AppWindow(QWidget):
         )
 
         if file_name:
+            try:
+                timing_info = inspect_video_timing(file_name)
+            except VideoTimingError as exc:
+                QMessageBox.warning(self, "Video timing", str(exc))
+                return
             self.video_path = file_name
+            self.analyze_widget.reset_time_scale_verification()
+            self.analyze_widget.set_video_timing_info(timing_info)
             self._set_default_frame_size()
             self.video_label.setText(
                 f"{os.path.basename(file_name)} selected\n"
@@ -645,6 +653,7 @@ class AppWindow(QWidget):
             (self.thread.new_contour_signal, self.update_graph),
             (self.thread.parameter_signal, self.on_thread_params),
             (self.thread.processing_signal, self.processing_frame),
+            (self.thread.error_signal, self.video_thread_error),
         ):
             try:
                 signal.disconnect(slot)
@@ -657,6 +666,19 @@ class AppWindow(QWidget):
             or not self.thread.isRunning()
             and self.video_path is not None
         ):
+            scale = self.analyze_widget.time_scale()
+            if (
+                abs(scale - 1.0) >= 0.00005
+                and not self.analyze_widget.time_scale_verified()
+            ):
+                QMessageBox.warning(
+                    self,
+                    "Verify time scale",
+                    "A non-unit time scale requires confirmation that it is "
+                    "correct for this recording. FPS alone cannot establish "
+                    "a slow-motion multiplier.",
+                )
+                return
             fw = int(self.frame_width_spin.value())
             fh = int(self.frame_height_spin.value())
             if fw < 8 or fh < 8:
@@ -670,18 +692,23 @@ class AppWindow(QWidget):
 
             self._disconnect_thread_signals()
 
-            self.thread = VideoThread(
-                video_path=self.video_path,
-                display_option=self.selected_display_option,
-                mask_option=self.selected_mask_option,
-                motion_axis=self.selected_motion_axis,
-                draw_params=self.draw_params,
-                roi=self.roi,
-                visual_gain=self.analyze_widget.visual_gain(),
-                time_scale=self.analyze_widget.time_scale(),
-                frame_width=fw,
-                frame_height=fh,
-            )
+            try:
+                self.thread = VideoThread(
+                    video_path=self.video_path,
+                    display_option=self.selected_display_option,
+                    mask_option=self.selected_mask_option,
+                    motion_axis=self.selected_motion_axis,
+                    draw_params=self.draw_params,
+                    roi=self.roi,
+                    visual_gain=self.analyze_widget.visual_gain(),
+                    time_scale=scale,
+                    time_scale_verified=self.analyze_widget.time_scale_verified(),
+                    frame_width=fw,
+                    frame_height=fh,
+                )
+            except VideoTimingError as exc:
+                QMessageBox.warning(self, "Video timing", str(exc))
+                return
             self.data_points.clear()
             self.analyze_widget.set_export_time_range(0.0, 0.0)
             self._plot_t.clear()
@@ -709,12 +736,17 @@ class AppWindow(QWidget):
             self.thread.new_contour_signal.connect(self.update_graph)
             self.thread.parameter_signal.connect(self.on_thread_params)
             self.thread.processing_signal.connect(self.processing_frame)
+            self.thread.error_signal.connect(self.video_thread_error)
             self._hsv_tip_slot = self.thread.update_tip_config
             self.hsv_slider.tip_config_signal.connect(self._hsv_tip_slot)
             self.thread.update_tip_config(self.hsv_slider.current_config())
 
             self.thread.start()
             self.update_button_states(running=True)
+
+    @pyqtSlot(str)
+    def video_thread_error(self, message):
+        QMessageBox.warning(self, "Video processing", message)
 
     def stop_video_thread(self):
         if self.thread and self.thread.isRunning():

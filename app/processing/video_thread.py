@@ -2,12 +2,13 @@
 Video I/O, ROI crop, 1-D position signal — SONIK QA Vision Tool
 
 Behaviour:
-    Reads the video frame by frame on a background QThread, runs the tip
-    detector, maps the centre back to full-frame pixels and emits one
-    (time, position) sample per frame. Saves the tracking CSV.
+    OpenCV decodes tracking pixels; PyAV supplies per-frame timestamps. The
+    thread runs the tip detector, maps the centre back to full-frame pixels
+    and emits one (time, position) sample per frame.
 Implementation:
-    VideoThread(QThread): cv2.VideoCapture(path); fps = CAP_PROP_FPS
-        (fallback 30.0). Constants DETECT_MAX_WIDTH=640, DISPLAY_STRIDE=10,
+    VideoThread(QThread): OpenCV pixel frames paired with PyAV best-effort PTS;
+        exact stream-rate fallback only when PTS are unavailable.
+        Constants DETECT_MAX_WIDTH=640, DISPLAY_STRIDE=10,
         POSITION_STRIDE=1, EQUILIBRIUM_STRIDE=25, PREVIEW_MAX_WIDTH=960.
     _crop_roi / _prepare_detect_frame: ROI kept at native resolution; no ROI
         and width > 640 -> cv2.resize(..., INTER_AREA) to 640 wide.
@@ -19,7 +20,8 @@ Implementation:
     save_timeseries_csv -> columns time_s, {axis}_px, {axis}_mm
         (mm empty when mm_per_pixel == 0).
 Math:
-    t_n = time_scale * (n - n0) / fs ;  dt = 1 / fs
+    t_n = time_scale * (PTS_n - PTS_0), or frame_index / exact_rate if PTS
+        are unavailable and an exact stream rate is present.
     full = detect * scale + offset,  scale = W_declared / W_detect
     Nyquist: f < fs/2 ; samples per cycle = fs / f
     per-cycle frequency error ~ f^2 * dT  (dT <= 1 frame)
@@ -30,8 +32,7 @@ References:
     - OpenCV resize / INTER_AREA: https://docs.opencv.org/4.x/da/d54/group__imgproc__transform.html
     - Qt signals and slots: https://doc.qt.io/qt-5/signalsandslots.html
 Notes:
-    Time comes from frame index / FPS, so a wrong CAP_PROP_FPS scales all
-    periods. Phase 2 (~70 Hz) gets ~3.4 samples/cycle at 240 FPS.
+    A non-unit time scale requires explicit user verification in the UI.
 See: docs/SONIK QA Vision tool -codebase.md §1, 2, 4
 """
 
@@ -39,6 +40,7 @@ import os
 import cv2
 import numpy as np
 from processing.detector import ImageProcessor
+from processing.timeconvert import VideoFrameReader, VideoTimingError
 import csv
 from utils.utils import (
     load_json,
@@ -64,6 +66,7 @@ class VideoThread(QThread):
     new_contour_signal = pyqtSignal(float, float)
     parameter_signal = pyqtSignal(dict)
     processing_signal = pyqtSignal(int)
+    error_signal = pyqtSignal(str)
 
     def __init__(
         self,
@@ -75,14 +78,21 @@ class VideoThread(QThread):
         roi=None,
         visual_gain=1.0,
         time_scale=1.0,
+        time_scale_verified=False,
         frame_width=None,
         frame_height=None,
     ):
         super().__init__()
         self._run_flag = True
+        self.reader = VideoFrameReader(video_path, time_scale=time_scale)
         self.cap = cv2.VideoCapture(video_path)
-        fps = float(self.cap.get(cv2.CAP_PROP_FPS) or 0.0)
-        self.frame_rate = fps if fps > 1e-3 else 30.0
+        if not self.cap.isOpened():
+            self.cap.release()
+            self.reader.close()
+            raise VideoTimingError("OpenCV could not open the selected video.")
+        self.frame_rate = (
+            float(self.reader.frame_rate) if self.reader.frame_rate is not None else None
+        )
         self.display_option = display_option
         self.mask_option = mask_option
         self.motion_axis = motion_axis if motion_axis in ("x", "y") else "x"
@@ -90,7 +100,8 @@ class VideoThread(QThread):
         # roi: (x, y, w, h) in full-frame coords, or None
         self.roi = self._normalize_roi(roi)
         self.visual_gain = max(1.0, float(visual_gain))
-        self.time_scale = max(1e-6, float(time_scale))
+        self.time_scale = float(time_scale)
+        self.time_scale_verified = bool(time_scale_verified)
 
         self.hsvVals = load_json(os.path.join(data_folder, "json", "hsv.json"))
         self.data_points = np.empty((0, 3), dtype=float)
@@ -107,7 +118,25 @@ class VideoThread(QThread):
             "radius_bob": 0,
             "roi": self.roi,
             "fps": self.frame_rate,
+            "fps_fraction": (
+                f"{self.reader.info.reported_rate.numerator}/"
+                f"{self.reader.info.reported_rate.denominator}"
+                if self.reader.info.reported_rate is not None
+                else None
+            ),
+            "fps_rate_field": self.reader.info.rate_field,
             "time_scale": self.time_scale,
+            "time_scale_verified": self.time_scale_verified,
+            "timestamp_source": self.reader.timestamp_source,
+            "timing_frame_count": self.reader.info.frame_count,
+            "timing_duration_s": (
+                float(self.reader.info.duration)
+                if self.reader.info.duration is not None
+                else None
+            ),
+            "timing_format": self.reader.info.format_name,
+            "timing_metadata": dict(self.reader.info.metadata),
+            "display_rotation_cw": None,
             "frame_width": self.width,
             "frame_height": self.height,
             "tip_length_px": None,
@@ -260,131 +289,158 @@ class VideoThread(QThread):
     def run(self):
         frame_number = 0
         frame_offset = self.FRAME_OFFSET
+        timestamp_origin = None
 
         self.processor.reset_track()
-        if frame_offset > 0:
-            self.cap.set(cv2.CAP_PROP_POS_FRAMES, frame_offset)
-
-        while self._run_flag:
-            ret, frame = self.cap.read()
-            if not ret:
-                break
-
-            detect_frame, scale_x, scale_y, ox, oy = self._prepare_detect_frame(frame)
-            mask, contours_output = self._detect(detect_frame)
-            contours = contours_output["contours"]
-
-            tip = None
-            tip_length_px = None
-            tip_length_detect_px = None
-            bbox_local = None
-            if contours:
-                cx_d, cy_d = contours[0]["center"]
-                # Map detect-local → full-frame (Tip L + displacement same space)
-                cx = cx_d * scale_x + ox
-                cy = cy_d * scale_y + oy
-                bbox = contours[0]["bbox"]
-                bbox_local = bbox
-                w_full = float(bbox[2]) * scale_x
-                h_full = float(bbox[3]) * scale_y
-                tip_length_detect_px = max(float(bbox[2]), float(bbox[3]))
-                tip_length_px = max(w_full, h_full)
-                radius_bob = (w_full + h_full) / 4
-                pos = self._axis_position(cx, cy)
-                tip = (
-                    cx,
-                    cy,
-                    pos,
-                    radius_bob,
-                    float(contours[0]["area"]) * scale_x * scale_y,
-                )
-                self._record_tip_length(tip_length_px, tip_length_detect_px)
-
-                if frame_number % self.EQUILIBRIUM_STRIDE == 0:
-                    self._update_equilibrium(pos, radius_bob)
-                elif frame_number % self.DISPLAY_STRIDE == 0:
-                    self._emit_tip_length_params()
-
-                if frame_number % self.POSITION_STRIDE == 0:
-                    t_sec = (
-                        self.time_scale
-                        * (frame_number - frame_offset)
-                        / self.frame_rate
+        try:
+            while self._run_flag:
+                ret, frame = self.cap.read()
+                timing_ret, source_time_s = self.reader.read_timestamp()
+                if ret != timing_ret:
+                    raise VideoTimingError(
+                        "OpenCV and PyAV decoded different numbers of video frames; "
+                        "refusing to pair frames with timestamps by index."
                     )
-                    self.new_contour_signal.emit(t_sec, pos)
-            else:
-                # Lost mask: clear stale Tip L so slider wipe shows "-"
-                if self._tip_length_samples or self.params.get("tip_length_px_med") is not None:
-                    self._clear_tip_length(emit=(frame_number % self.DISPLAY_STRIDE == 0))
-                elif frame_number % self.DISPLAY_STRIDE == 0:
-                    self._emit_tip_length_params()
+                if not ret:
+                    break
+                self.params["timestamp_source"] = self.reader.timestamp_source
+                self.params["display_rotation_cw"] = (
+                    self.reader.rotation_cw_degrees
+                )
+                if (
+                    "assumed CFR" in self.reader.timestamp_source
+                    and not self.time_scale_verified
+                ):
+                    raise VideoTimingError(
+                        "This video has no frame PTS. The fallback assumes "
+                        "constant frame rate; verify the timing in the Metadata "
+                        "panel before processing."
+                    )
+                current_frame = frame_number
+                frame_number += 1
+                if current_frame < frame_offset:
+                    continue
+                if timestamp_origin is None:
+                    timestamp_origin = source_time_s
 
-            show_display = frame_number % self.DISPLAY_STRIDE == 0
-            if show_display:
-                if self.display_option == "Mask":
-                    mask_vis = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
-                    if tip is not None and bbox_local is not None:
-                        self._draw_tip_length_overlay(
-                            mask_vis,
-                            bbox_local,
-                            tip_length_px,
-                            tip_length_detect_px,
-                            color=(0, 255, 255),
+                detect_frame, scale_x, scale_y, ox, oy = self._prepare_detect_frame(frame)
+                mask, contours_output = self._detect(detect_frame)
+                contours = contours_output["contours"]
+
+                tip = None
+                tip_length_px = None
+                tip_length_detect_px = None
+                bbox_local = None
+                if contours:
+                    cx_d, cy_d = contours[0]["center"]
+                    cx = cx_d * scale_x + ox
+                    cy = cy_d * scale_y + oy
+                    bbox = contours[0]["bbox"]
+                    bbox_local = bbox
+                    w_full = float(bbox[2]) * scale_x
+                    h_full = float(bbox[3]) * scale_y
+                    tip_length_detect_px = max(float(bbox[2]), float(bbox[3]))
+                    tip_length_px = max(w_full, h_full)
+                    radius_bob = (w_full + h_full) / 4
+                    pos = self._axis_position(cx, cy)
+                    tip = (
+                        cx,
+                        cy,
+                        pos,
+                        radius_bob,
+                        float(contours[0]["area"]) * scale_x * scale_y,
+                    )
+                    self._record_tip_length(tip_length_px, tip_length_detect_px)
+
+                    if current_frame % self.EQUILIBRIUM_STRIDE == 0:
+                        self._update_equilibrium(pos, radius_bob)
+                    elif current_frame % self.DISPLAY_STRIDE == 0:
+                        self._emit_tip_length_params()
+
+                    if current_frame % self.POSITION_STRIDE == 0:
+                        self.new_contour_signal.emit(
+                            source_time_s - timestamp_origin, pos
                         )
-                    self.change_pixmap_signal.emit(self._downscale_preview(mask_vis))
                 else:
-                    display_frame = frame.copy()
-                    if self.roi is not None:
-                        x, y, w, h = self.roi
-                        cv2.rectangle(display_frame, (x, y), (x + w, y + h), CYAN, 2)
+                    if (
+                        self._tip_length_samples
+                        or self.params.get("tip_length_px_med") is not None
+                    ):
+                        self._clear_tip_length(
+                            emit=(current_frame % self.DISPLAY_STRIDE == 0)
+                        )
+                    elif current_frame % self.DISPLAY_STRIDE == 0:
+                        self._emit_tip_length_params()
 
-                    if tip is not None:
-                        cx, cy, pos, _radius, area = tip
-                        if (
-                            self.display_option == "Image Contours"
-                            and bbox_local is not None
-                        ):
-                            bx, by, bw, bh = bbox_local
-                            full_bbox = (
-                                bx * scale_x + ox,
-                                by * scale_y + oy,
-                                bw * scale_x,
-                                bh * scale_y,
-                            )
+                show_display = current_frame % self.DISPLAY_STRIDE == 0
+                if show_display:
+                    if self.display_option == "Mask":
+                        mask_vis = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
+                        if tip is not None and bbox_local is not None:
                             self._draw_tip_length_overlay(
-                                display_frame,
-                                full_bbox,
+                                mask_vis,
+                                bbox_local,
                                 tip_length_px,
                                 tip_length_detect_px,
                                 color=(0, 255, 255),
                             )
-                            cv2.circle(
-                                display_frame,
-                                (int(round(cx)), int(round(cy))),
-                                8,
-                                (0, 255, 255),
-                                2,
-                            )
-                            cv2.putText(
-                                display_frame,
-                                f"tip ({cx:.1f}, {cy:.1f}) a={int(area)}",
-                                (int(cx) + 12, int(cy)),
-                                cv2.FONT_HERSHEY_SIMPLEX,
-                                0.5,
-                                (0, 0, 0),
-                                2,
-                                cv2.LINE_4,
-                            )
-                        self.draw_param(display_frame, (cx, cy), pos)
+                        self.change_pixmap_signal.emit(self._downscale_preview(mask_vis))
+                    else:
+                        display_frame = frame.copy()
+                        if self.roi is not None:
+                            x, y, w, h = self.roi
+                            cv2.rectangle(display_frame, (x, y), (x + w, y + h), CYAN, 2)
 
-                    self.change_pixmap_signal.emit(self._downscale_preview(display_frame))
+                        if tip is not None:
+                            cx, cy, pos, _radius, area = tip
+                            if (
+                                self.display_option == "Image Contours"
+                                and bbox_local is not None
+                            ):
+                                bx, by, bw, bh = bbox_local
+                                full_bbox = (
+                                    bx * scale_x + ox,
+                                    by * scale_y + oy,
+                                    bw * scale_x,
+                                    bh * scale_y,
+                                )
+                                self._draw_tip_length_overlay(
+                                    display_frame,
+                                    full_bbox,
+                                    tip_length_px,
+                                    tip_length_detect_px,
+                                    color=(0, 255, 255),
+                                )
+                                cv2.circle(
+                                    display_frame,
+                                    (int(round(cx)), int(round(cy))),
+                                    8,
+                                    (0, 255, 255),
+                                    2,
+                                )
+                                cv2.putText(
+                                    display_frame,
+                                    f"tip ({cx:.1f}, {cy:.1f}) a={int(area)}",
+                                    (int(cx) + 12, int(cy)),
+                                    cv2.FONT_HERSHEY_SIMPLEX,
+                                    0.5,
+                                    (0, 0, 0),
+                                    2,
+                                    cv2.LINE_4,
+                                )
+                            self.draw_param(display_frame, (cx, cy), pos)
 
-            frame_number += 1
+                        self.change_pixmap_signal.emit(
+                            self._downscale_preview(display_frame)
+                        )
 
-        self.cap.release()
-        # Final params push so Tip L median (or cleared) is available after Stop
-        self.parameter_signal.emit(dict(self.params))
-        self.finished_signal.emit()
+        except Exception as exc:
+            self.error_signal.emit(str(exc))
+        finally:
+            self.cap.release()
+            self.reader.close()
+            self.parameter_signal.emit(dict(self.params))
+            self.finished_signal.emit()
 
     def draw_param(self, frame, bob_pos, pos):
         if not self.draw_params:
